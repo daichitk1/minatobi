@@ -1,14 +1,24 @@
 // 操作は実際の UI から行う。CPU 描画では長くかかるため、巡航中だけ時計を先へ進める。
 import { launch, real } from './browser.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PLANS } from '../src/flight.js';
 
-const { browser, page, logs, entry } = await launch(1366, 768);
+const cloud = process.env.SHOT_CLOUDFLARE === '1';
+if (cloud && (!real || process.env.SHOT_HTTP)) throw new Error('公開先の検査は REAL=1 で、SHOT_HTTP を外してください。');
+const { browser, page, logs, entry } = await launch(1366, 768,
+  cloud ? new URL('https://minatobi.cat-and-mountain.com/') : undefined);
 const shot = name => page.screenshot({ path: (process.env.SHOT_DIR || 'shots') + '/f_' + name + '.jpg', type: 'jpeg', quality:92 });
 const log = (...values)=>console.log(new Date().toISOString(), ...values);
 const hosts=new Set();
+const failedRequests=new Map();
 page.on('response', r => {
   if (r.status()===200 && r.url().startsWith('https:')) hosts.add(new URL(r.url()).host);
+  if (cloud && r.status() >= 400) {
+    const url=new URL(r.url());
+    const name=r.status()+' '+url.host+'/'+url.pathname.split('/')[1];
+    failedRequests.set(name, (failedRequests.get(name) || 0)+1);
+  }
 });
 function snapshot(){
   const a=window.__heli, $=id=>document.getElementById(id);
@@ -53,7 +63,27 @@ async function board(selector='#go'){
   return start;
 }
 try{
-  await page.goto(entry+'?q=low&pr=0.33');
+  const response = await page.goto(entry+'?q=low&pr=0.33');
+  if (cloud) {
+    assert.equal(response.status(), 200);
+    assert.equal(new URL(response.url()).origin, new URL(entry).origin);
+    assert.equal(response.headers()['x-robots-tag'], 'noindex, nofollow');
+    assert.equal(response.headers()['x-content-type-options'], 'nosniff');
+    const local = readFileSync(new URL('../dist/minatobi-heli-yokohama.html', import.meta.url));
+    const remote = await response.body();
+    if (!remote.equals(local)) {
+      // HTML を受け取るブラウザには、Cloudflare が末尾に計測タグを付ける場合がある。
+      const pos = local.lastIndexOf('</body>');
+      const end = pos + remote.length - local.length;
+      const tag = remote.subarray(pos, end).toString('utf8');
+      const beacon = /^<script\b[^<>]*\bsrc="https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js(?:\/[a-z0-9]+)?"[^<>]*\bdata-cf-beacon=[^<>]*><\/script>\n?$/i;
+      assert.ok(pos > 0 && end > pos && beacon.test(tag) &&
+        remote.subarray(0, pos).equals(local.subarray(0, pos)) &&
+        remote.subarray(end).equals(local.subarray(pos)), '配信中の HTML が今回のビルドと異なります。');
+      log('Cloudflare の計測タグを除外', end - pos, 'bytes');
+    }
+    log('公開版の一致を確認', entry, local.length, 'bytes');
+  }
   await shot('loading');
   await page.evaluate(()=>{
     window.samples=[];
@@ -169,6 +199,7 @@ try{
   await shot('failed').catch(()=>{});
   throw e;
 }finally{
+  if(failedRequests.size)log('HTTP エラー集計',Object.fromEntries(failedRequests));
   log([...new Set(logs)].slice(-12));
   await browser.close();
 }

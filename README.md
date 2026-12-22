@@ -1,5 +1,7 @@
 # 港灯（みなとび）横浜ヘリ遊覧
 
+[公開サイトを開く](https://minatobi.cat-and-mountain.com/)　·　[軽い画質で開く](https://minatobi.cat-and-mountain.com/?q=low)
+
 横浜港をヘリコプターの助手席から眺める、ブラウザ用の3D遊覧です。プラン、時間帯、天気を選ぶと、架空の機長が日本語で話しかけます。操縦は自動です。出発地点に着陸すると停止し、同じ便への再搭乗かプランの選び直しができます。
 
 ## 使い方
@@ -63,6 +65,27 @@ REAL=1 node test/shot.mjs title,75,100,200 medium "&plan=bridge&time=day&weather
 ```
 
 `SHOT_HTTP=1` は HTML 本体だけを Playwright のローカル応答で渡します。地図は4配信元から取得します。`SHOT_DIR` で保存先を変更できます。ソフトウェア描画時は `SHOT_LLVMPIPE=1` で Mesa を選べます。テストのうち `flow:real` はボタン操作の合間に時計を進め、`test:live` は指定した全便を通常の時間で再生します。`REAL=1` のない従来の `shot` と `flow` は仮データ専用です。実景の確認には使いません。
+
+## Cloudflare での更新
+
+本番は Cloudflare Workers の静的アセット専用 Worker `minatobi` です。独自ドメインは [minatobi.cat-and-mountain.com](https://minatobi.cat-and-mountain.com/)。`workers.dev` でも同じ内容を配信します。認証はありません。`noindex, nofollow` は検索エンジン向けの指定です。GitHub に push しても自動では公開されません。
+
+ローカルでビルドし、アップロードせずに検証できます。Cloudflare CLI 1.3.0 の実行には Node.js 22.19 以降を使用してください。通常のアプリ開発には CLI は不要です。
+
+```sh
+npm test
+npm run build:cloudflare
+npx cf@1.3.0 deploy ./dist/cloudflare --dry-run
+```
+
+`dist/cloudflare` に入るのは、単体版と同じ内容の `index.html` とレスポンスヘッダーを指定する `_headers` だけです。リポジトリ直下の `index.html` はビルド用のひな型です。公開を更新する場合だけ、対象アカウントで認証した上で上の最後のコマンドから `--dry-run` を外して実行します。対象は [cloudflare.config.ts](cloudflare.config.ts) で指定します。ドメインの追加や手動の DNS 設定は不要です。
+
+公開後は次のテストで、独自ドメインの HTTPS 応答、ヘッダー、配信中と手元の HTML の一致、4配信元の実データ、搭乗から到着までの画面と音声を確認できます。比較の際は Cloudflare がブラウザ向けに自動挿入する計測タグだけを除外します。ローカル応答を使う `SHOT_HTTP` は外します。
+
+```sh
+unset SHOT_HTTP
+CHROME_PATH=/usr/bin/chromium npm run flow:cloudflare
+```
 
 ## 動画
 

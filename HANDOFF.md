@@ -2,7 +2,16 @@
 
 ## 2026-12-22　3つの遊覧プラン、離着陸、時間帯・天候、機長の声
 
-最新のソースはローカルの `local/yokohama-dusk`。この変更は未公開で、GitHub への push もしていない。Cloudflare は下記の旧版。更新を依頼されたときは、実際に配信中の内容を確認してからビルドすること。ビルド、操作、テストと動画の再収録方法は [README.md](README.md) を参照。
+[公開中の港灯](https://minatobi.cat-and-mountain.com/) は Cloudflare Workers Static Assets の `minatobi` で配信。既存の非公開リポジトリ [daichitk1/minatobi の feature/yokohama-flight](https://github.com/daichitk1/minatobi/tree/feature/yokohama-flight) にソースを保存した。ビルド、操作、配信の更新手順、検証と動画の再収録方法は [README.md](README.md) を参照。
+
+### 現在の配信
+
+- アプリのコミットは `10bb028`。ビルドした HTML は 5,750,534 バイト、SHA-256 は `9a266e442ed32e68faa814e8492a9379646342a22a6a4cbdda8f6db3f94a5127`。独自ドメインと従来の workers.dev の両方で curl から HTTPS 200 とバイト単位の一致を確認。ブラウザのリクエストには Cloudflare が末尾に追加する計測タグがあるため、公開先の操作テストはそのタグだけを除いて比較する。
+- `minatobi.cat-and-mountain.com` は Worker のカスタムドメイン。ルートドメインや他のサブドメインには変更なし。認証なしで閲覧可能。検索エンジン向けに `X-Robots-Tag: noindex, nofollow` を維持している。
+- Cloudflare API で手動デプロイした。GitHub の自動デプロイは設定していない。次回更新用に `npm run build:cloudflare` と `cloudflare.config.ts` を追加し、Cloudflare CLI のドライランで配信ディレクトリと Worker 名、独自ドメインを確認した。
+- 独自ドメイン上の Chromium で、4つの配信元の HTTP 200 と実際の街の描画を確認。機長の試聴、搭乗、案内、巡航、着陸と停止まで3便の操作を検査した。巡航中の一部は時刻を進めて検証した。幅320・390・844・1366 px の各画面で搭乗ボタンと出典が重ならないことを確認した。
+
+### 遊覧の仕様
 
 | プラン | 時間 | 巡航高度 | 水平距離 | 機長の案内 |
 | --- | --- | --- | --- | --- |
@@ -28,7 +37,7 @@
 
 これより下に、前版の配信状況と初期試作時の調査・経緯を残す。古い1分の時刻表、未確認項目、手順は上記と README.md を優先して読むこと。
 
-## 追記 2026-12-22　Cloudflare へのデプロイ
+## 旧版の記録 2026-12-22　Cloudflare への初回デプロイ
 
 利用者の追加依頼により、[港灯](https://minatobi.dadewujing0.workers.dev/) を Cloudflare Workers Static Assets の `minatobi` にデプロイした。認証なしで閲覧可能。検索エンジン向けに `X-Robots-Tag: noindex, nofollow` を設定。独自ドメイン・GitHub 自動デプロイは未設定。
 

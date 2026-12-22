@@ -30,3 +30,16 @@ const html=fs.readFileSync('index.html','utf8')
 fs.mkdirSync('dist',{recursive:true});
 fs.writeFileSync('dist/minatobi-heli-yokohama.html',html);
 console.log((Buffer.byteLength(html)/1e6).toFixed(2)+'MB');
+
+if (process.argv.includes('--cloudflare')) {
+  const dir = 'dist/cloudflare';
+  fs.mkdirSync(dir, { recursive: true });
+  // 以前の試作品や地図キャッシュを一緒に配信しない。
+  const files = fs.readdirSync(dir, { withFileTypes: true });
+  if (files.some(f => !f.isFile() || !['index.html', '_headers'].includes(f.name))) {
+    throw new Error(dir + ' に想定外のファイルがあります。内容を確認してください。');
+  }
+  fs.writeFileSync(dir + '/index.html', html);
+  fs.writeFileSync(dir + '/_headers', '/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n');
+  console.log(dir + ' に配信用 HTML とヘッダーを出力しました。');
+}
