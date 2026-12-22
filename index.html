@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港灯 ヘリ遊覧 横浜の試作</title>
+<style>
+:root{--ink:#f3efe8;--dim:#b9b4ac;--line:rgba(243,239,232,.28);--lamp:#ffb562;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0e14;color:var(--ink);overflow:hidden;font:15px/1.7 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#view.drag{cursor:grabbing}
+#fade,#cups{position:fixed;inset:0;pointer-events:none;opacity:0}#fade{background:#04060a}
+#cups{background:radial-gradient(ellipse 58% 76% at 50% 52%,transparent 52%,#000 100%)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:2px;min-height:40px;padding:0 16px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}button:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}button:disabled{cursor:default;color:var(--dim)}
+#title{position:fixed;inset:0;display:grid;align-content:end;padding:0 clamp(20px,6vw,88px) 84px;background:linear-gradient(90deg,rgba(6,9,15,.82),rgba(6,9,15,.35) 46%,transparent 72%),linear-gradient(0deg,rgba(6,9,15,.7),transparent 46%);transition:opacity .7s}
+#title.gone{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .7s,visibility 0s .7s}
+h1{font:500 clamp(54px,9vw,118px)/1 "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;margin:0 0 14px;letter-spacing:.02em}
+#title p{margin:0;max-width:34em;text-wrap:pretty}.sub{font-size:clamp(17px,1.7vw,22px)}.fine{color:var(--dim);font-size:13px;margin-top:8px!important}
+.start{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin:28px 0 10px}
+#go{min-height:56px;padding:0 38px;font-size:18px;background:var(--ink);color:#11151d;border-color:var(--ink);position:relative;overflow:hidden}
+#go:disabled{background:rgba(243,239,232,.14);color:var(--ink);border-color:var(--line)}
+#bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--lamp);transform:scaleX(0);transform-origin:0 0;transition:transform .4s}
+#load{font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px}
+.q{display:flex;align-items:center;gap:0;font-size:13px;color:var(--dim)}.q span{margin-right:12px}.q button{min-height:32px;padding:0 14px;margin-left:-1px;border-radius:0}.q button[aria-pressed=true]{background:rgba(243,239,232,.16);color:var(--ink)}
+#hud{position:fixed;right:18px;top:16px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;opacity:.0;transition:opacity .4s}body:hover #hud,#hud:focus-within{opacity:.9}#hud[hidden]{display:none}
+#hud button{min-height:34px;padding:0 13px;font-size:13px;background:rgba(6,9,15,.5)}#hud button[aria-pressed=true]{border-color:var(--lamp)}
+#cap{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);width:max-content;max-width:88vw;padding:5px 16px;text-align:center;font-size:clamp(15px,1.3vw,18px);opacity:0;pointer-events:none;background:rgba(6,9,15,.52)}
+#hint{position:fixed;left:18px;top:18px;font-size:13px;color:var(--ink);background:rgba(6,9,15,.5);padding:4px 12px;transition:opacity .8s;opacity:0;pointer-events:none}#hud:not([hidden])~#hint{opacity:.9}#hint.gone{opacity:0!important}
+#end{position:fixed;right:clamp(18px,4vw,56px);bottom:78px;width:min(340px,88vw);padding:20px 22px;background:rgba(6,9,15,.74)}#end[hidden]{display:none}#end p{margin:0 0 14px}#end div{display:flex;gap:10px;flex-wrap:wrap}
+#cred{position:fixed;left:0;right:0;bottom:0;padding:5px 14px 6px;font-size:11px;line-height:1.55;color:#e9e6df;background:rgba(6,9,15,.55);text-align:right}#cred a{color:inherit}
+#fail{position:fixed;inset:0;display:grid;place-content:center;padding:24px;background:#0b0e14;text-align:center}#fail[hidden]{display:none}#failMsg{font-size:20px;margin:0 0 8px}#failDetail{margin:0;color:var(--dim);max-width:36em}
+@media(max-width:720px){#title{padding-bottom:112px}#cred{text-align:left}#cap{bottom:110px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="ヘリの機内から見る横浜"></canvas>
+<div id="fade"></div><div id="cups"></div>
+<section id="title">
+  <h1>港灯</h1>
+  <p class="sub">冬至の夕暮れ、みなとみらいを一周するヘリ遊覧。</p>
+  <p class="fine">1分の試作です。「港灯（みなとび）」は架空の遊覧会社です。</p>
+  <div class="start"><button id="go" disabled>準備しています<i id="bar"></i></button><span id="load" role="status">読み込みを始めています</span></div>
+  <div class="q"><span>画質</span><button data-q="low">軽い</button><button data-q="medium">標準</button><button data-q="high">高い</button></div>
+  <p class="fine">ヘッドホン推奨。初回は200〜300MBほど読み込みます。</p>
+</section>
+<div id="cap" role="status"></div>
+<nav id="hud" hidden><button id="bC">視点を戻す</button><button id="bH" aria-pressed="false">ヘッドセット</button><button id="bM" aria-pressed="true">音 オン</button><button id="bP">一時停止</button></nav>
+<div id="hint">ドラッグで見回す　ホイールで寄る</div>
+<aside id="end" hidden><p>1分の試作はここまでです。このまま港の上を一周できます。</p><div><button id="stay">このまま乗る</button><button id="again">もう一度乗る</button></div></aside>
+<footer id="cred">建物・橋・航空写真：<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>（国土交通省）のデータを加工して作成　｜　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　水面の形：国土地理院 標高タイル</footer>
+<section id="fail" hidden><p id="failMsg"></p><p id="failDetail"></p><p><button id="failLow" hidden>「軽い」で開き直す</button></p></section>
+<script type="module">/*APP*/</script>
+</body>
+</html>

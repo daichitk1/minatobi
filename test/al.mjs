@@ -1,0 +1,3 @@
+import { pose, T } from '../src/flight.js'; import { Vector3, Quaternion } from 'three'; import { toLocal } from '../src/geo.js';
+const L=toLocal(139.6315,35.4546,0),F=toLocal(138.7274,35.3606,3776),o={pos:new Vector3(),quat:new Quaternion()};const az=(a,b)=>(Math.atan2(b.x-a.x,-(b.z-a.z))*180/Math.PI+360)%360;
+for(let t=44;t<=66;t+=2){pose(t,o);const d=Math.hypot(L.x-o.pos.x,L.z-o.pos.z);console.log(t,'Landmark',az(o.pos,L).toFixed(1),'Fuji',az(o.pos,F).toFixed(1),'dist',d.toFixed(0),'hdg',(o.heading*57.3).toFixed(0),'FujiEl',(Math.atan2(F.y-o.pos.y,Math.hypot(F.x-o.pos.x,F.z-o.pos.z))*57.3).toFixed(2))}

@@ -1,0 +1,27 @@
+{
+  "name": "minatobi-heli",
+  "version": "1.0.0",
+  "description": "港灯 — 横浜ヘリ遊覧の試作",
+  "scripts": {
+    "build": "node build.mjs",
+    "shot": "node test/shot.mjs 2.4,12,29.5,59.4 medium \"\" 1600x900",
+    "shot:real": "REAL=1 node test/shot.mjs 2.4,12,29.5,59.4 medium \"\" 1600x900",
+    "flow": "node test/flow.mjs"
+  },
+  "dependencies": {
+    "@takram/three-atmosphere": "^0.19.1",
+    "@takram/three-clouds": "^0.7.6",
+    "@takram/three-geospatial": "^0.9.1",
+    "@takram/three-geospatial-effects": "^0.6.4",
+    "3d-tiles-renderer": "^0.5.5",
+    "esbuild": "^0.28.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "draco3dgltf": "^1.5.9",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0"
+  },
+  "private": true
+}
