@@ -1,16 +1,93 @@
-import { chromium } from 'playwright-core'; import { respond, stats } from './mock.mjs'; import fs from 'node:fs';
+import { launch, real } from './browser.mjs';
 const [, , times = '56', q = 'low', extra = '', size = '1280x720'] = process.argv; const [w, h] = size.split('x').map(Number);
-// REAL=1 で仮データを使わず、本物のPLATEAU・国土地理院に接続する（ドメインの許可が必要）
-const real = !!process.env.REAL, px = process.env.HTTPS_PROXY || process.env.https_proxy;
-const b = await chromium.launch({ ...(real && px ? { proxy: { server: px } } : {}), executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--allow-file-access-from-files'] });
-const p = await b.newPage({ viewport: { width: w, height: h } }); const logs = [];
-p.on('console', m => logs.push(m.type() + ': ' + m.text().slice(0, 1500))); p.on('pageerror', e => logs.push('PAGEERR ' + String(e.stack || JSON.stringify(e)).slice(0, 1200)));
-if (real) p.on('requestfailed', r => logs.push('NET ' + new URL(r.url()).host + ' ' + r.failure()?.errorText)); else await p.route(/^https:/, async r => { const x = await respond(r.request().url()).catch(e => { logs.push('MOCK ' + e.stack); return null; }); x ? r.fulfill(x) : r.fulfill({ status: 404, body: '', headers: { 'access-control-allow-origin': '*' } }); });
-await p.goto(new URL('../dist/minatobi-heli-yokohama.html', import.meta.url).href + `?manual&shot&q=${q}&pr=1${real ? '&real' : ''}${extra}`);
-await p.waitForFunction(() => window.__heli?.atmo, null, { timeout: 120000 }).catch(() => logs.push('atmo timeout'));
-fs.mkdirSync('shots', { recursive: true });
-for (const t of times.split(',')) {
-  const t0 = Date.now(); const info = await p.evaluate(async t => { const a = window.__heli; a.state = t === 'title' ? 'title' : 'fly'; const T = t === 'title' ? 50 : +t; a.headset = T > 8.2; a.force = true; const cab = a.composer.passes.find(x => x.name === 'Cabin'); cab.enabled = t !== 'title' && !location.search.includes('nocab'); a.time = T; let n = 0; const S = a.tiles; const R = a.composer.render.bind(a.composer); a.composer.render = () => { }; const wr = a.water.renderReflection; a.water.renderReflection = () => { }; for (let i = 0; i < (location.search.includes('real') ? 4000 : 400); i++) { a.render(T, 0); a.settlePad(true); await new Promise(r => setTimeout(r, 25)); const pr = S.progress(); n = pr.act < 1 ? n + 1 : 0; if (n > 14 && i > 30 && a.mask) break; } a.composer.render = R; a.water.renderReflection = wr; const k = location.search.includes('noclouds') || !a.clouds ? 2 : 10; for (let i = 0; i < k; i++) a.render(T, 1 / 60); const el = document.getElementById('fade'); el.style.opacity = 0; if (t !== 'title') { document.getElementById('title').style.display='none';document.getElementById('hint').style.display='none'; document.getElementById('hud').hidden = false; } return { prog: S.progress(), blds: a.blds, sunAlt: a.sunAlt.toFixed(2), E: a.renderer.toneMappingExposure.toFixed(0), calls: a.renderer.info.render.calls, tris: a.renderer.info.render.triangles, lights: a.shared && a.heli.pos.toArray().map(Math.round), alt: Math.round(a.heli.alt), pad: a.padH }; }, t);
-  await p.screenshot({ path: `shots/${t}.jpg`, type: 'jpeg', quality: 88 }); console.log(t, ((Date.now() - t0) / 1000).toFixed(1) + 's', JSON.stringify(info));
+const { browser: b, page: p, logs, entry } = await launch(w, h);
+const hosts = new Map();
+let bytes = 0;
+if (real) {
+  const session = await p.context().newCDPSession(p);
+  await session.send('Network.enable');
+  const requests = new Set();
+  session.on('Network.responseReceived', ({ requestId, response }) => {
+    if (!response.url.startsWith('https:')) return;
+    const host = new URL(response.url).host;
+    if (response.status === 200) hosts.set(host, (hosts.get(host) || 0) + 1);
+    else if (response.status >= 400) logs.push('HTTP ' + response.status + ' ' + response.url);
+    requests.add(requestId);
+  });
+  session.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
+    if (requests.delete(requestId)) bytes += encodedDataLength;
+  });
 }
-console.log(JSON.stringify(stats)); console.log([...new Set(logs)].slice(0, 25).join('\n')); await b.close();
+await p.goto(entry + `?manual&shot&q=${q}&pr=1${real ? '&real' : ''}${extra}`);
+await p.waitForFunction(() => window.__heli?.atmo, null, { timeout: 300000 });
+for (const t of times.split(',')) {
+  const t0 = Date.now();
+  const info = await p.evaluate(async t => {
+    const a = window.__heli, S = a.tiles;
+    a.state = t === 'title' ? 'title' : 'fly';
+    const T = t === 'title' ? 50 : +t;
+    a.headset = T > 8.2;
+    a.force = true;
+    a.composer.passes.find(x => x.name === 'Cabin').enabled = t !== 'title' && !location.search.includes('nocab');
+    a.time = T;
+
+    // 読み込み中の GPU 描画を省き、タイルの選択とデコードを先に進める。
+    const render = a.composer.render, reflect = a.water.renderReflection;
+    a.composer.render = a.water.renderReflection = () => {};
+    const real = location.search.includes('real');
+    let idle = 0;
+    try {
+      for (let i = 0; i < (real ? 4000 : 400); i++) {
+        a.render(T, 0);
+        a.settlePad(true);
+        await new Promise(r => setTimeout(r, 25));
+        const pr = S.progress();
+        if (real && i % 400 === 0) console.log('進捗', JSON.stringify(pr), a.blds, a.maskOk);
+        idle = pr.act === 0 ? idle + 1 : 0;
+        if (idle > 14 && i > 30 && a.mask && (!real || S.sets.filter(s => s.need).every(s => s.t.root))) break;
+      }
+    } finally {
+      a.composer.render = render;
+      a.water.renderReflection = reflect;
+    }
+    const frames = a.clouds ? 10 : 2;
+    for (let i = 0; i < frames; i++) a.render(T, 1 / 60);
+    // SwiftShader では雲の履歴フレームが描き終わるまで待ってから撮影する。
+    const gl = a.renderer.getContext();
+    const row = new Uint8Array(gl.drawingBufferWidth * 4);
+    gl.readPixels(0, Math.floor(gl.drawingBufferHeight / 2), gl.drawingBufferWidth, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+    const peak = row.reduce((max, v, i) => i % 4 === 3 ? max : Math.max(max, v), 0);
+    document.getElementById('fade').style.opacity = 0;
+    if (t !== 'title') {
+      document.getElementById('title').style.display = 'none';
+      document.getElementById('hint').style.display = 'none';
+      document.getElementById('hud').hidden = false;
+    }
+    const sets = S.sets.map(({id, t}) => {
+      let textured = 0;
+      t.group.traverseVisible(o => { if (o.material?.map) textured++; });
+      return { id, visible: t.stats.visible, failed: t.stats.failed, textured };
+    });
+    return {
+      mask: a.maskOk, cacheMB: Math.round(S.terrain.lruCache.cachedBytes / 1e6), sets,
+      prog: S.progress(), blds: a.blds, sunAlt: a.sunAlt.toFixed(2),
+      E: a.renderer.toneMappingExposure.toFixed(0), calls: a.renderer.info.render.calls,
+      tris: a.renderer.info.render.triangles, alt: Math.round(a.heli.alt), pad: a.padH,
+      peak, lost: a.renderer.getContext().isContextLost(),
+    };
+  }, t);
+  await p.screenshot({ path: `${process.env.SHOT_DIR || "shots"}/${t}.jpg`, type: 'jpeg', quality: 95 }); console.log(t, ((Date.now() - t0) / 1000).toFixed(1) + 's', JSON.stringify(info));
+  if (real) {
+    console.log('HTTP 200', Object.fromEntries(hosts), '累計 MB', (bytes/1e6).toFixed(1));
+    const city = info.sets.filter(s => ['nishi', 'naka'].includes(s.id));
+    if (!info.mask || !info.blds || !city.every(s => s.visible && s.textured && !s.failed) ||
+        !info.sets[0].visible || hosts.size < 4 || info.peak < 20 || info.lost || info.prog.pending ||
+        logs.some(line => /PAGEERR|Shader Error|VALIDATE_STATUS/.test(line))) {
+      console.error('実データの描画を確認できませんでした');
+      process.exitCode = 1;
+    }
+  }
+}
+if (!real) console.log(JSON.stringify((await import('./mock.mjs')).stats));
+console.log([...new Set(logs)].sort().slice(0, 40).join('\n'));
+await b.close();

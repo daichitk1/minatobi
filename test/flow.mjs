@@ -1,13 +1,58 @@
-import { chromium } from 'playwright-core'; import { respond } from './mock.mjs';
-const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
-const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const logs = []; p.on('console', m => /GPU stall/.test(m.text()) || logs.push(m.type() + ': ' + m.text().slice(0, 600))); p.on('pageerror', e => logs.push('PAGEERR ' + String(e.stack || JSON.stringify(e)).slice(0, 900)));
-await p.route(/^https:/, async r => { const x = await respond(r.request().url()).catch(() => null); x ? r.fulfill(x) : r.fulfill({ status: 404, body: '', headers: { 'access-control-allow-origin': '*' } }); });
-await p.goto(new URL('../dist/minatobi-heli-yokohama.html', import.meta.url).href + '?q=low&pr=0.35');
-(await import('node:fs')).mkdirSync('shots', { recursive: true }); await p.waitForTimeout(6000); await p.screenshot({ path: 'shots/f_load.jpg', type: 'jpeg' });
-const t0 = Date.now(); await p.waitForFunction(() => window.__heli.ready, null, { timeout: 150000 }); console.log('ready', (Date.now() - t0) / 1000); await p.screenshot({ path: 'shots/f_title.jpg', type: 'jpeg' });
-await p.click('#go'); await p.waitForTimeout(3000); const g = () => p.evaluate(() => { const a = window.__heli; return { state: a.state, t: +a.t.toFixed(1), hs: a.headset, audio: a.audio.c?.state, vol: a.audio.master?.gain.value.toFixed(2), lp: a.audio.lp1?.frequency.value | 0, cap: document.getElementById('cap').textContent, capO: document.getElementById('cap').style.opacity, fade: document.getElementById('fade').style.opacity, endHidden: document.getElementById('end').hidden }; });
-console.log(await g()); for (const t of [6.5, 8.6, 12, 31.4, 33.4, 50]) { await p.evaluate(t => { window.__heli.t = t; }, t); await p.waitForTimeout(1800); console.log(t, JSON.stringify(await g())); if (t === 50) await p.screenshot({ path: 'shots/f_cap.jpg', type: 'jpeg' }); }
-await p.mouse.move(600, 300); await p.mouse.down(); await p.mouse.move(800, 340, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(600); console.log('drag', await p.evaluate(() => [window.__heli.gazeAuto, window.__heli.look.yaw.toFixed(2)]));
-await p.keyboard.press('c'); await p.keyboard.press('m'); await p.waitForTimeout(400); console.log('keys', await p.evaluate(() => [window.__heli.gazeAuto, window.__heli.audio.muted, document.getElementById('bM').textContent]));
-await p.evaluate(() => { window.__heli.t = 60.6; }); await p.waitForTimeout(1500); await p.screenshot({ path: 'shots/f_end.jpg', type: 'jpeg' }); console.log('end', JSON.stringify(await g())); await p.click('#again'); await p.waitForTimeout(1500); console.log('again', JSON.stringify(await g()));
-console.log([...new Set(logs)].slice(0, 15).join('\n')); await b.close();
+import { launch, real } from './browser.mjs';
+import assert from 'node:assert/strict';
+const { browser: b, page: p, logs, entry } = await launch(1280, 720);
+await p.goto(entry + '?q=low&pr=0.35');
+if (!real) { await p.waitForTimeout(6000); await p.screenshot({ path: `${process.env.SHOT_DIR || 'shots'}/f_load.jpg`, type: 'jpeg' }); }
+const t0 = Date.now();
+await p.waitForFunction(() => window.__heli.ready, null, { timeout: real ? 600000 : 150000 });
+if (real) {
+  const data = await p.evaluate(() => {
+    const a = window.__heli;
+    return [a.maskOk, a.blds, ...a.tiles.sets.filter(s => s.need).map(s => s.t.stats.visible)];
+  });
+  console.log('real', data);
+  assert.ok(data.every(n => n > 0), '地理院・西区・中区の実データが必要です');
+}
+console.log('ready', (Date.now() - t0) / 1000);
+const shot = name => p.screenshot({ path: `${process.env.SHOT_DIR || 'shots'}/f_${name}.jpg`, type: 'jpeg' });
+const state = () => p.evaluate(() => {
+  const a = window.__heli;
+  return {
+    state: a.state, t: +a.t.toFixed(2), hs: a.headset, audio: a.audio.c?.state,
+    vol: a.audio.master?.gain.value.toFixed(2), lp: a.audio.lp1?.frequency.value | 0,
+    cap: document.getElementById('cap').textContent, fade: document.getElementById('fade').style.opacity,
+    endHidden: document.getElementById('end').hidden, auto: a.gazeAuto, muted: !!a.audio.muted,
+  };
+});
+await shot('title');
+await p.click('#go');
+await p.waitForFunction(() => window.__heli.t > 0);
+assert.equal((await state()).state, 'fly');
+for (const t of [6.5, 8.6, 12, 31.4, 33.4, 50]) {
+  await p.evaluate(t => { window.__heli.t = t; }, t);
+  await p.waitForFunction(t => window.__heli.t > t, t, { timeout: 60000 });
+  const current = await state();
+  console.log(t, current);
+  assert.equal(current.hs, t >= 8.2);
+  if (t === 50) await shot('cap');
+}
+await p.mouse.move(600, 300);
+await p.mouse.down();
+await p.mouse.move(800, 340, { steps: 4 });
+await p.mouse.up();
+assert.equal((await state()).auto, false);
+await p.keyboard.press('c');
+await p.keyboard.press('m');
+const keys = await state();
+assert.ok(keys.auto && keys.muted);
+await p.evaluate(() => { window.__heli.t = 61.3; });
+await p.waitForSelector('#again', { timeout: 60000 });
+await shot('end');
+console.log('end', await state());
+await p.click('#again');
+const again = await state();
+console.log('again', again);
+assert.ok(again.state === 'fly' && again.t < 6 && again.endHidden);
+assert.ok(!logs.some(line => /PAGEERR|Shader Error|VALIDATE_STATUS/.test(line)), logs.join('\n'));
+console.log([...new Set(logs)].slice(0, 15).join('\n'));
+await b.close();

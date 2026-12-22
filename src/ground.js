@@ -1,7 +1,7 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, NoColorSpace, Vector4 } from 'three';
 import { DEM_URL, ORIGIN } from './config.js';
 import { tileX, tileY, toLonLat, M_PER_LON, M_PER_LAT } from './geo.js';
-import { HASH } from './glsl.js';
+import { HASH, HAZE } from './glsl.js';
 
 // 国土地理院の標高タイル(DEM5A)は水面が「データなし」なので、それを海と運河の形として使う
 export async function loadWaterMask(onProgress) {
@@ -49,8 +49,9 @@ export function groundMaterial(shared) {
       .replace('#include <common>', '#include <common>\n' + FRAG)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float hh=vWP.y+dot(vWP.xz,vWP.xz)/12742000.; if(isWater(vWP.xz,hh)) discard;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight=harborHaze(outgoingLight,length(uCam-vWP));\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1.08))*.92;
+        diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1.02))*.87;
         totalEmissiveRadiance += streetGlow(diffuseColor.rgb,hh);`);
   };
   m.customProgramCacheKey = () => 'ground';
@@ -58,8 +59,9 @@ export function groundMaterial(shared) {
 }
 
 const FRAG = /* glsl */`
-varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY; uniform vec3 uCam;
+varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY,uNight; uniform vec3 uCam;
 ${HASH}
+${HAZE}
 bool isWater(vec2 p,float h){
   vec2 uv=vec2(p.x*uMaskXf.x+uMaskXf.y,p.y*uMaskXf.z+uMaskXf.w);
   if(uv.x>.002&&uv.x<.998&&uv.y>.002&&uv.y<.998) return texture2D(uMask,uv).r>.5;
@@ -84,16 +86,16 @@ vec3 streetGlow(vec3 alb,float h){
   float sat=(mx-mn)/max(mx,.001), lum=dot(alb,vec3(.3,.59,.11));
   float dist=length(uCam-vWP); vec2 p=vWP.xz,jx=dFdx(p),jy=dFdy(p); float px=max(length(jx),length(jy));
   float green=smoothstep(.0,.05,alb.g-max(alb.r,alb.b)*.98);
-  float urban=(1.-green)*smoothstep(170.,95.,h)*smoothstep(.62,.35,sat);
-  float road=smoothstep(.34,.14,sat)*smoothstep(.02,.07,lum)*smoothstep(.62,.3,lum);
+  float urban=(1.-green)*(1.-smoothstep(95.,170.,h))*(1.-smoothstep(.35,.62,sat));
+  float road=(1.-smoothstep(.14,.34,sat))*smoothstep(.02,.07,lum)*(1.-smoothstep(.3,.62,lum));
   float near=1.-smoothstep(1400.,3200.,dist);
   vec3 warm=vec3(1.,.62,.3), white=vec3(.95,.95,.9);
   float tone=step(.45,h21(floor(p/130.)));
   vec3 c=mix(warm,white,tone*.8);
-  vec3 e=c*pools(p,33.,5.,.72)*mix(.12,1.,road)*.40*near+c*road*.012*near;
+  vec3 e=c*pools(p,27.,2.8,.72)*mix(.07,1.,road)*.32*near+c*road*.019*near;
   // 遠景の街明かり。見かけの間隔が一定になるよう段階的に間引く
-  float far=smoothstep(700.,2200.,dist), L=log2(max(px*6.,40.)), l0=floor(L), lf=L-l0, rp=.62;
-  e+=mix(dots(p,jx,jy,exp2(l0),.62,rp),dots(p,jx,jy,exp2(l0+1.),.62,rp),lf)*far*.95*(1.-smoothstep(26000.,60000.,dist));
+  float far=smoothstep(350.,1800.,dist), L=log2(max(px*6.,40.)), l0=floor(L), lf=L-l0, rp=.54;
+  e+=mix(dots(p,jx,jy,exp2(l0),.62,rp),dots(p,jx,jy,exp2(l0+1.),.62,rp),lf)*far*1.14*(1.-smoothstep(26000.,60000.,dist));
   e+=warm*.010*far; e*=mix(1.,.25+1.5*vnoise(p/520.)*(.4+1.2*vnoise(p/1900.+7.)),far);
   return e*urban*uGlow*step(.012,lum);
 }

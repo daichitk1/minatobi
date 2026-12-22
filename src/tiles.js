@@ -30,6 +30,28 @@ class SizedLoader {
   }
 }
 
+// 横浜のオルソは z18 まで。広域や配信範囲外は同座標の地理院写真を使う。
+// 両方に画像がない海域では地形の色を残し、404 の本文を画像としてデコードしない。
+class YokohamaOrtho extends XYZTilesOverlay {
+  async fetch(url, options) {
+    const [, z, x, y] = /\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(String(url));
+    if (+z >= 10) {
+      const photo = await super.fetch(url, options);
+      if (photo.status !== 404) return photo;
+    }
+    if (+z >= 2) {
+      const photo = await super.fetch(`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${z}/${x}/${y}.jpg`, options);
+      if (photo.status !== 404) return photo;
+    }
+    if (!this.empty) {
+      const canvas = new OffscreenCanvas(1, 1);
+      canvas.getContext('2d').clearRect(0, 0, 1, 1);
+      this.empty = canvas.convertToBlob();
+    }
+    return new Response(await this.empty);
+  }
+}
+
 export function createTiles({ quality, renderer, buildings, groundMat, onError, onMeta }) {
   const draco = makeDraco(), sets = []; let first = null;
   const share = (t, errorTarget) => {
@@ -40,7 +62,9 @@ export function createTiles({ quality, renderer, buildings, groundMat, onError, 
   const ter = new TilesRenderer(TERRAIN_URL);
   ter.registerPlugin(new QuantizedMeshPlugin({ useRecommendedSettings: false, generateNormals: true }));
   ter.registerPlugin({ name: 'GROUND', priority: -20, processTileModel(scene) { scene.traverse(o => { if (o.isMesh) { const old = o.material; o.material = groundMat.clone(); o.material.onBeforeCompile = groundMat.onBeforeCompile; o.material.customProgramCacheKey = groundMat.customProgramCacheKey; old.dispose?.(); } }); } });
-  ter.registerPlugin(new ImageOverlayPlugin({ renderer, resolution: quality.orthoRes, enableTileSplitting: true, overlays: [new XYZTilesOverlay({ url: ORTHO_URL, levels: 20, tileDimension: 256, preprocessURL: u => { const m = /\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(String(u)); return m && +m[1] < 10 ? `https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${m[1]}/${m[2]}/${m[3]}.jpg` : u; } })] }));
+  ter.registerPlugin(new ImageOverlayPlugin({ renderer, resolution: quality.orthoRes, enableTileSplitting: true, overlays: [
+    new YokohamaOrtho({ url: ORTHO_URL, levels: 19, tileDimension: 256 }),
+  ] }));
   share(ter, 5); sets.push({ id: 'terrain', t: ter });
   ter.addEventListener('load-error', e => { if (!e.tile) onError('terrain', e.error); });
 

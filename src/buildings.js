@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Matrix4, MeshLambertMaterial, Points, ShaderMaterial, Vector3, AdditiveBlending, DoubleSide } from 'three';
 import { ecefToWorld, toLocal } from './geo.js';
-import { HASH } from './glsl.js';
+import { HASH, HAZE } from './glsl.js';
 
 // 横浜市の建物データには用途(bldg:usage)が入っていないため、位置・高さ・名称から種別を推定する
 const OFFICE = 0, HOME = 1, HOTEL = 2, SHOP = 3, HOUSE = 4, LIGHTUP = 5, TOWER = 6;
@@ -51,6 +51,7 @@ export function createBuildingSystem(shared) {
             float sd=vB.x; diffuseColor.rgb=mix(mix(vec3(.27,.25,.23),vec3(.42,.39,.35),sd),vec3(.24,.24,.26),step(.7,fract(sd*7.3)));
             if(abs(normalize(vWN).y)>.6) diffuseColor.rgb*=.72;
           #endif`)
+        .replace('#include <opaque_fragment>', 'outgoingLight=harborHaze(outgoingLight,length(uCam-vWP));\n#include <opaque_fragment>')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += cityWindows(diffuseColor.rgb);`);
     };
@@ -114,25 +115,40 @@ const FRAG = /* glsl */`
 varying vec3 vWP; varying vec3 vWN; varying vec4 vB;
 uniform float uGlow, uNight; uniform samplerCube uSkyCube; uniform vec3 uCam;
 ${HASH}
-float litCell(vec2 c,float lit,float ty){
-  if(ty<.5) return step(h21(vec2(floor(c.x/7.)+vB.x*91.,c.y)),lit)*step(h21(c+vB.x*57.),.93);
-  return step(h21(c+vB.x*57.),lit);
+${HAZE}
+// 画素より小さくなった窓は、まず横方向を同じフロアの平均に寄せる。
+// 遠景で複数階をひとつの発光ブロックに置き換えない。
+vec3 winPat(vec2 sc,float lit,vec2 mg,float ty,vec3 c1,vec3 c2){
+  vec2 span=max(fwidth(sc),vec2(.001)), cell=floor(sc), f=fract(sc);
+  vec2 edge=min(span*.5,vec2(.25));
+  vec2 pane=smoothstep(mg-edge,mg+edge,min(f,1.-f));
+  vec2 blur=smoothstep(vec2(.35),vec2(1.15),span);
+  vec2 cover=1.-2.*mg;
+  pane=mix(pane,cover,blur);
+  float seed=vB.x*71.;
+  float room=h21(cell+seed);
+  float floorKey=h21(vec2(seed,cell.y));
+  float suite=h21(vec2(floor(cell.x/5.)+seed,cell.y));
+  bool office=ty<.5;
+  float useRate=office ? clamp(lit+(floorKey-.5)*.85,.03,.95) : lit;
+  float on=office ? step(suite,useRate)*step(.07,room) : step(room,useRate);
+  // 近景ではサッシと、カーテンの閉じ具合による室内の明暗を残す。
+  float level=.30+1.08*h21(cell+seed+13.);
+  float frame=smoothstep(.012,.012+edge.x,abs(f.x-.5));
+  float shade=smoothstep(.25,.86,fract(room*5.7));
+  float curtain=mix(.23,1.,smoothstep(.19,.33,f.x-.29*shade));
+  float interior=mix(.62,1.18,f.y)*mix(.34,1.,frame);
+  if(!office) interior*=curtain;
+  level*=mix(interior,1.,max(blur.x,blur.y));
+  float warmth=office ? fract(floorKey*9.1) : fract(room*13.);
+  vec3 tone=mix(c1,c2,smoothstep(.25,.85,warmth));
+  vec3 mean=mix(c1,c2,.45);
+  float horizontal=office ? smoothstep(1.,4.,span.x) : blur.x;
+  vec3 light=mix(tone*on*level,mean*useRate*.82,horizontal);
+  light=mix(light,mean*lit*.78,blur.y);
+  return light*pane.x*pane.y;
 }
-vec3 winPat(vec2 sc,float k,float lit,vec2 mg,float ty,vec3 c1,vec3 c2,vec2 fw){
-  vec2 q=sc/k, c=floor(q), f=fract(q);
-  float r=h21(c+vB.x*31.7+k*3.1);
-  vec3 col=mix(c1,c2,step(.62,fract(r*7.77)));
-  float cover=(1.-2.*mg.x)*(1.-2.*mg.y);
-  if(k<1.5){
-    vec2 w=smoothstep(mg-fw,mg+fw,f)*smoothstep(mg-fw,mg+fw,1.-f);
-    float on=litCell(c,lit,ty);
-    float inner=.72+.5*f.y*(1.-.6*step(1.5,ty));
-    return col*w.x*w.y*(on*(.45+.95*r)*inner+(1.-on)*.012);
-  }
-  float sdv=sqrt(lit*(1.-lit))/k*1.8;
-  return col*cover*clamp(lit+(r-.5)*3.2*sdv,0.,1.)*.9;
-}
-vec3 cityWindows(vec3 alb){
+vec3 cityWindows(inout vec3 alb){
   vec3 N=normalize(vWN); vec3 V=normalize(uCam-vWP); if(dot(N,V)<0.) N=-N;
   float ty=vB.w, y=vWP.y-vB.y, H=max(vB.z,1.);
   float wall=1.-smoothstep(.2,.45,abs(N.y));
@@ -141,38 +157,57 @@ vec3 cityWindows(vec3 alb){
   #if TEXTURED==0
     dark=.55;
   #endif
+  // 航空写真に焼き込まれた昼の陰影を圧縮し、日没後は壁面を青灰色に寄せる。
+  if(ty>-.5){
+    float base=smoothstep(0.,min(H*.45,24.),max(0.,y));
+    alb=mix(alb,vec3(lum),.22*uNight)/(1.+.95*lum);
+    alb*=mix(vec3(.95,.98,1.),vec3(.54,.65,.82),uNight)*mix(.64,1.,base);
+  }
+  // 空と街からの回り込み。逆光の壁にも写真のディテールを残す。
+  vec3 bounce=alb*vec3(.17,.225,.32)*mix(1.,.56,uNight)*uInvE;
   vec3 refl=vec3(0.);
   if(wall>0.&&ty>-.5){ // ガラスへの空の映り込み
     vec3 R=reflect(-V,N); R.y=abs(R.y)+.02;
-    float F=.05+.75*pow(1.-max(dot(N,V),0.),4.);
-    refl=textureLod(uSkyCube,normalize(R),1.5).rgb*F*mix(.25,1.,dark)*wall*smoothstep(12.,45.,H);
+    float F=.065+.36*pow(1.-clamp(dot(N,V),0.,1.),4.);
+    refl=textureLod(uSkyCube,normalize(R),1.5).rgb*F*mix(.10,.72,dark)*vec3(.72,.87,1.)*wall*smoothstep(12.,45.,H);
   }
-  if(wall<=0.||uGlow<=0.||ty<-.5) return refl;
+  if(wall<=0.||uGlow<=0.||ty<-.5) return refl+bounce;
   vec3 T=normalize(vec3(N.z,0.,-N.x));
   float u=dot(vWP,T)+vB.x*37.;
-  float fh=4.1,ww=2.9,lit=.64,I=.72; vec2 mg=vec2(.08,.24); vec3 c1=vec3(1.,.84,.62),c2=vec3(.93,.95,.96);
-  if(ty>.5&&ty<1.5){fh=3.05;ww=4.6;lit=.44;mg=vec2(.24,.24);I=1.05;c1=vec3(1.,.66,.36);c2=vec3(1.,.88,.68);}
-  else if(ty>1.5&&ty<2.5){fh=3.3;ww=4.0;lit=.5;mg=vec2(.2,.24);I=.95;c1=vec3(1.,.7,.4);c2=vec3(1.,.82,.58);}
-  else if(ty>2.5&&ty<3.5){fh=4.4;ww=5.2;lit=.8;mg=vec2(.08,.22);I=1.1;c1=vec3(1.,.84,.62);c2=vec3(.9,.96,1.);}
-  else if(ty>3.5&&ty<4.5){fh=2.9;ww=4.2;lit=.36;mg=vec2(.28,.28);I=.9;c1=vec3(1.,.68,.38);c2=vec3(1.,.9,.74);}
+  float fh=4.1,ww=2.9,lit=.49,I=.84; vec2 mg=vec2(.10,.245); vec3 c1=vec3(1.,.65,.33),c2=vec3(.80,.92,1.);
+  if(ty>.5&&ty<1.5){fh=3.05;ww=4.3;lit=.31;mg=vec2(.235,.215);I=1.18;c1=vec3(1.,.66,.36);c2=vec3(1.,.88,.68);}
+  else if(ty>1.5&&ty<2.5){fh=3.3;ww=3.6;lit=.36;mg=vec2(.22,.22);I=1.26;c1=vec3(1.,.51,.20);c2=vec3(1.,.84,.61);}
+  else if(ty>2.5&&ty<3.5){fh=4.4;ww=5.2;lit=.58;mg=vec2(.13,.23);I=.84;c1=vec3(1.,.84,.62);c2=vec3(.9,.96,1.);}
+  else if(ty>3.5&&ty<4.5){fh=2.9;ww=4.2;lit=.28;mg=vec2(.28,.28);I=.68;c1=vec3(1.,.68,.38);c2=vec3(1.,.9,.74);}
   vec3 e=vec3(0.);
   if(ty>4.5&&ty<5.5){ // ライトアップ
     e=alb*vec3(1.,.66,.36)*(3.2*exp(-y/9.)+.7);
-    vec2 sc=vec2(u/5.,y/5.); e+=winPat(sc,1.,.7,vec2(.3,.28),1.,vec3(1.,.72,.42),vec3(1.,.72,.42),fwidth(sc)+1e-4)*.5;
+    vec2 sc=vec2(u/5.,y/5.); e+=winPat(sc,.7,vec2(.3,.28),1.,vec3(1.,.72,.42),vec3(1.,.72,.42))*.5;
   } else if(ty>5.5){ // 電波塔
     e=vec3(1.,.8,.6)*.10*step(.82,fract(y/18.))+alb*vec3(.5,.7,1.)*.35*smoothstep(.3,.9,y/H);
   } else {
-    vec2 sc=vec2(u/ww,y/fh); vec2 fw=max(fwidth(sc),vec2(1e-4));
-    float lod=max(0.,log2(max(fw.x,fw.y)*1.7)); float l0=min(floor(lod),6.),lf=clamp(lod-l0,0.,1.);
-    e=mix(winPat(sc,exp2(l0),lit,mg,ty,c1,c2,fw),winPat(sc,exp2(l0+1.),lit,mg,ty,c1,c2,fw),lf);
-    e*=I*mix(.35,1.,dark)*smoothstep(H,H-2.2,y);
-    float bright=.38+.85*fract(vB.x*13.7); e*=bright;
+    // 階高を棟の高さに合わせ、夕方は住宅・客室から徐々に点灯。
+    fh=H/max(1.,floor(H/fh+.5));
+    float early=(ty>.5&&ty<2.5) ? .52 : .72;
+    lit*=mix(early,1.,uNight)*(.80+.36*fract(vB.x*17.));
+    vec2 sc=vec2(u/ww,(y-.35)/fh);
+    // 消灯中もガラスと外壁に反射率の差をつける。
+    vec2 fw=clamp(fwidth(sc)*.5,.001,.23);
+    vec2 frame=smoothstep(mg-fw,mg+fw,.5-abs(fract(sc)-.5));
+    float detail=(1.-smoothstep(.14,.45,max(fw.x,fw.y)))*smoothstep(9.,24.,H);
+    float glass=frame.x*frame.y;
+    refl*=mix(1.,.38+glass*1.18,detail);
+    bounce*=mix(1.,1.12-.67*glass,detail);
+    e=winPat(sc,lit,mg,ty,c1,c2);
+    e*=I*mix(.12,1.,dark)*(1.-smoothstep(H-2.2,H,y))*smoothstep(.35,1.5,y);
+    e*=.54+.65*fract(vB.x*13.7);
     // 低層部の店舗と看板
-    float g=(1.-smoothstep(4.2,5.2,y))*step(y,5.2)*step(ty,3.6);
+    float g=(1.-smoothstep(4.2,5.2,y))*step(y,5.2)*step(ty,3.6)*smoothstep(.2,1.,y);
     vec3 sc3=mix(vec3(1.,.8,.55),.5+.5*cos(6.28*(vec3(0.,.33,.67)+h21(floor(vec2(u/9.,3.))+vB.x*17.))),.35);
-    e+=g*sc3*(.35+.7*h21(floor(vec2(u/6.,7.))+vB.x))*.8;
+    float shop=h21(floor(vec2(u/6.,7.))+vB.x);
+    e+=g*sc3*step(.52,shop)*shop*.32*mix(.18,1.,dark);
   }
-  return refl+e*uGlow*wall;
+  return bounce+refl+e*uGlow*wall*smoothstep(3.,6.,H);
 }
 `;
 

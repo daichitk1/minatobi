@@ -55,21 +55,39 @@ const cabin = createCabin(shared), cabCam = new PerspectiveCamera(55, 16 / 9, .0
 
 // ---- 後処理 ----
 class CabinPass extends Pass { constructor() { super('Cabin'); this.needsSwap = false; } render(r, input) { r.setRenderTarget(this.renderToScreen ? null : input); const a = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(cabin.scene, cabCam); r.autoClear = a; } }
-class Clean extends Effect { constructor() { super('Clean', 'void mainImage(const in vec4 c,const in vec2 uv,out vec4 o){ vec3 x=c.rgb; o=vec4(x.r>=0.&&x.r<6e4?x.r:0.,x.g>=0.&&x.g<6e4?x.g:0.,x.b>=0.&&x.b<6e4?x.b:0.,1.); }'); } }
+// NORMAL の mix では元の NaN が残り、ブルームで全画面に広がる。
+// 補正済みの値で完全に置き換える。
+class Clean extends Effect {
+  constructor() {
+    super('Clean', `
+      void mainImage(const in vec4 c,const in vec2 uv,out vec4 o) {
+        vec3 x=c.rgb;
+        o=vec4(x.r>=0.&&x.r<6e4?x.r:0.,x.g>=0.&&x.g<6e4?x.g:0.,x.b>=0.&&x.b<6e4?x.b:0.,1.);
+      }
+    `, { blendFunction: BlendFunction.SRC });
+  }
+}
 class Grade extends Effect { constructor() { super('Grade', `uniform float uT; float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-  void mainImage(const in vec4 c,const in vec2 uv,out vec4 o){ vec3 x=c.rgb; float l=dot(x,vec3(.2126,.7152,.0722)); x=mix(vec3(l),x,1.22); x=mix(x,x*x*(3.-2.*x),.32); vec2 q=uv-.5; x*=1.-dot(q,q)*.55; x+=(hh(gl_FragCoord.xy+fract(uT)*97.)-.5)*(.006+.010*sqrt(max(l,0.))); o=vec4(max(x,0.),c.a); }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['uT', { value: 0 }]]) }); } update() { this.uniforms.get('uT').value = Uni.uTime.value; } }
+  void mainImage(const in vec4 c,const in vec2 uv,out vec4 o){ vec3 x=c.rgb; float l=dot(x,vec3(.2126,.7152,.0722)); x=mix(vec3(l),x,1.14); x=mix(x,x*x*(3.-2.*x),.20); vec2 q=uv-.5; x*=1.-dot(q,q)*.42; x+=(hh(gl_FragCoord.xy+fract(uT)*97.)-.5)*(.0012+.004*sqrt(max(l,0.))); o=vec4(max(x,0.),c.a); }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['uT', { value: 0 }]]) }); } update() { this.uniforms.get('uT').value = Uni.uTime.value; } }
 const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType, multisampling: Q.msaa, depthBuffer: true });
 const aerial = new AerialPerspectiveEffect(camera); aerial.worldToECEFMatrix.copy(worldToECEF);
 let clouds = null;
 if (Q.clouds && !q$.has('noclouds')) {
   clouds = new CloudsEffect(camera); clouds.worldToECEFMatrix.copy(worldToECEF); clouds.qualityPreset = Q.clouds; clouds.coverage = .29; clouds.lightShafts = false;
+  // 低い太陽で雲の影の計算が非有限値になり、履歴に蓄積するのを防ぐ。
+  // 雲そのものと太陽光による着色は残し、大気の後で一度だけ合成する。
+  for (const layer of clouds.cloudLayers) layer.shadow = false;
+  clouds.shadow.temporalPass = false;
+  clouds.shadow.mapSize.set(32, 32);
+  clouds.skipRendering = false;
+  clouds.blendMode.blendFunction = BlendFunction.SRC;
   clouds.localWeatherTexture = new LocalWeather(); clouds.shapeTexture = new CloudShape(); clouds.shapeDetailTexture = new CloudShapeDetail(); clouds.turbulenceTexture = new Turbulence(); clouds.stbnTexture = blueish(); clouds.localWeatherVelocity.set(.00045, .0001);
   clouds.cloudLayers[0].altitude = 3300; clouds.cloudLayers[0].height = 480; clouds.cloudLayers[1].altitude = 4300; clouds.cloudLayers[1].height = 620; clouds.cloudLayers[2].densityScale = .0045;
 }
 function blueish() { const w = 128, d = 64, a = new Uint8Array(w * w * d); let k = 0; for (let z = 0; z < d; z++) for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const g = (52.9829189 * ((.06711056 * x + .00583715 * y) % 1)) % 1; a[k++] = ((g + z * .61803398875) % 1) * 255; } const t = new Data3DTexture(a, w, w, d); t.format = RedFormat; t.type = UnsignedByteType; t.minFilter = t.magFilter = NearestFilter; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.needsUpdate = true; return t; }
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: .4, intensity: .55, radius: .62, levels: 7 });
 const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade = new Grade();
-composer.addPass(new RenderPass(world, camera)); composer.addPass(clouds ? new EffectPass(camera, clouds, aerial) : new EffectPass(camera, aerial)); const cabPass = new CabinPass(); composer.addPass(cabPass); composer.addPass(new EffectPass(camera, new Clean())); composer.addPass(new EffectPass(camera, bloom, tone, grade)); composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
+composer.addPass(new RenderPass(world, camera)); composer.addPass(clouds ? new EffectPass(camera, aerial, clouds) : new EffectPass(camera, aerial)); const cabPass = new CabinPass(); composer.addPass(cabPass); composer.addPass(new EffectPass(camera, new Clean())); composer.addPass(new EffectPass(camera, bloom, tone, grade)); composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
 
 // ---- 地図データ ----
 const gmat = groundMaterial(shared); let blds = 0; const failed = new Set();
@@ -91,7 +109,7 @@ function updateSky(ms) {
   stars.matrix.copy(ecefToWorld).setPosition(0, 0, 0).multiply(rot); stars.matrixWorld.copy(stars.matrix);
   if (!atmo) return; sun.update(); skyLight.update(); sun.intensity = ss(alt, -.75, .6);
   skyLight.sh.getIrradianceAt(up, tmp); amb.value.setRGB(Math.max(0, tmp.x), Math.max(0, tmp.y), Math.max(0, tmp.z)); sunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
-  const E = exposure(alt) * (+q$.get('ev') || 1); renderer.toneMappingExposure = E; Uni.uInvE.value = 1 / E; bloom.luminanceMaterial.threshold = 1.15 / E; bloom.luminanceMaterial.smoothing = .5 / E;
+  const E = exposure(alt) * lerp(1.22, 1.08, ss(-alt, 0, 4)) * (+q$.get('ev') || 1); renderer.toneMappingExposure = E; Uni.uInvE.value = 1 / E; bloom.luminanceMaterial.threshold = 1.15 / E; bloom.luminanceMaterial.smoothing = .5 / E;
   const n = ss(-alt, -1.6, 3.6); Uni.uNight.value = n; Uni.uGlow.value = (.20 + .72 * n) / E; starMat.intensity = ss(-alt, 4.2, 9); stars.visible = app.starsOn = alt < -4.2;
   if (Math.abs(ms - lastSky) > 9000) { lastSky = ms; const p = renderer.toneMapping; cubeCam.update(renderer, cubeScene); renderer.toneMapping = p; }
 }
@@ -123,7 +141,7 @@ function frame(t, dt) {
   const open = 1 - ss(f, T.doorClose, T.doorClose + 1.05); cabin.door.rotation.y = -open * 1.22; app.doorOpen = open > .02;
   const cu = cabin.U; cu.uEye.value.copy(eyeL); inv.copy(heli.quat).invert(); cu.uSunB.value.copy(sunW.value).applyQuaternion(inv); cu.uSunC.value.copy(sunCol.value); cu.uAmbC.value.copy(amb.value); cu.uIn.value = ss(f, T.door + 1, T.seated);
   const I = Uni.uInvE.value, n = Uni.uNight.value; cabin.hemi.color.copy(amb.value); cabin.hemi.groundColor.copy(amb.value).multiplyScalar(.18); cabin.hemi.intensity = lerp(1, .85, inside); cabin.hemi.position.copy(up).applyQuaternion(inv);
-  cabin.sun.color.copy(sunCol.value).lerp(tmpK.setScalar(Math.max(sunCol.value.r, sunCol.value.g, sunCol.value.b) * .55), .35); cabin.sun.intensity = .42 * ss(app.sunAlt, -.5, .9); cabin.sun.position.copy(cu.uSunB.value).multiplyScalar(10).add(cabin.sun.target.position); cabin.sun.visible = sunW.value.y > -.012; cabin.glow.intensity = I * (.02 + .07 * n); cabin.dome.intensity = I * (.10 + .10 * (1 - inside)) * (f < T.lift ? 1 : 1 - ss(f, T.lift, T.lift + 2));
+  cabin.sun.color.copy(sunCol.value).lerp(tmpK.setScalar(Math.max(sunCol.value.r, sunCol.value.g, sunCol.value.b) * .55), .35); cabin.sun.intensity = .42 * ss(app.sunAlt, -.5, .9); cabin.sun.position.copy(cu.uSunB.value).multiplyScalar(10).add(cabin.sun.target.position); cabin.sun.visible = sunW.value.y > -.012; cabin.glow.intensity = I * (.14 + .22 * n); cabin.dome.intensity = I * (.21 + .14 * (1 - inside)) * (f < T.lift ? 1 : 1 - ss(f, T.lift, T.lift + 2));
   cabin.blade.uniforms.uSpin.value = -rt * 40.8 % 6.2832; cabin.head.rotation.y = noise(rt * .25, 31) * .5; cabin.head.rotation.x = noise(rt * .3, 37) * .08; cabin.pilot.position.y = Math.sin(rt * 124) * .0006 * vib;
   if (rt - lastInst > .08 || app.force) { lastInst = rt; const d = new Date(app.date.getTime() + 9 * 3600e3); ge.setFromQuaternion(heli.quat, 'YXZ'); cabin.inst.draw({ speed: heli.speed, alt: heli.alt, heading: heli.heading, roll: ge.z, pitch: ge.x, rpm: lerp(68, 102, ss(f, 9.5, T.lift - .5)), torque: lerp(18, 78, ss(f, T.lift - 1, T.lift + 1)) + noise(rt, 3) * 2, clock: `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`, x: heli.pos.x, z: heli.pos.z, route: route || [], door: app.doorOpen }); }
   hs += ((app.headset ? 1 : 0) - hs) * Math.min(1, dt * 7); app.hs = hs;
@@ -172,7 +190,7 @@ function cams(t) {
   else { pose(t + 9, pr2); preA.position.copy(pr2.pos); preA.rotation.set(-11 * D, -(pr2.heading - 62 * D), 0, 'YXZ'); preA.updateMatrixWorld(); l.push(preA); tiles.dropCamera(preB); }
   return l;
 }
-app.render = (t, dt = 0) => { frame(t, dt); tiles.update(cams(t)); if (atmo) { water.mesh.visible = false; sky.visible = false; stars.visible = false; pad.visible = false; water.renderReflection(renderer, world, camera); water.mesh.visible = sky.visible = true; stars.visible = app.starsOn; pad.visible = t < T.cut + 2 && app.state !== 'title' || t < T.cut; if (clouds) { aerial.overlay = clouds.atmosphereOverlay; aerial.shadow = clouds.atmosphereShadow; aerial.shadowLength = clouds.atmosphereShadowLength; } renderer.info.reset(); composer.render(dt || 1 / 60); } };
+app.render = (t, dt = 0) => { frame(t, dt); tiles.update(cams(t)); if (atmo) { water.mesh.visible = false; sky.visible = false; stars.visible = false; pad.visible = false; water.renderReflection(renderer, world, camera); water.mesh.visible = sky.visible = true; stars.visible = app.starsOn; pad.visible = t < T.cut + 2 && app.state !== 'title' || t < T.cut; renderer.info.reset(); composer.render(dt || 1 / 60); } };
 function loop(now) {
   if (app.manual) return; requestAnimationFrame(loop); if (app.state === 'fail') return;
   const dt = Math.min(.1, (now - last) / 1000); last = now; if (!app.paused) app.time += dt;
