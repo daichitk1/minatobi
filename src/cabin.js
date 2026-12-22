@@ -1,4 +1,6 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, MeshDepthMaterial, PCFShadowMap, Group, HemisphereLight, Mesh, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, RingGeometry, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createCaptain } from './captain.js';
 import { HASH } from './glsl.js';
 
 // 機体の外形（自作の断面曲線。特定の機種には似せていない）
@@ -32,10 +34,10 @@ function shell(inset, door) {
 const SHAPES = /* glsl */`
 float gX;
 float rb(vec2 p,vec2 a,vec2 b,float r){ vec2 c=(a+b)*.5,h=abs(b-a)*.5-r; vec2 q=abs(p-c)-h; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
-float frontGlass(vec2 p){ float t=abs(p.y); float sl=(p.x+.62)*.26; return max(rb(vec2(p.x,t+sl),vec2(-1.93,-.6),vec2(-.70,1.66),.10),.030-abs(gX)); }
+float frontGlass(vec2 p){ float t=abs(p.y); float sl=(p.x+.62)*.26; return max(rb(vec2(p.x,t+sl),vec2(-1.93,-.6),vec2(-.653,1.66),.10),.030-abs(gX)); }
 float chin(vec2 p){ return rb(vec2(p.x,abs(p.y)),vec2(-1.66,1.98),vec2(-1.04,2.55),.10); }
 float skylight(vec2 p){ return rb(vec2(p.x,abs(p.y)),vec2(-.42,.10),vec2(.34,.44),.07); }
-float doorGlass(vec2 p){ return rb(vec2(p.x,abs(p.y)),vec2(-.555,.52),vec2(.405,1.70),.13); }
+float doorGlass(vec2 p){ return rb(vec2(p.x,abs(p.y)),vec2(-.578,.52),vec2(.405,1.70),.13); }
 float rearGlass(vec2 p){ return rb(vec2(p.x,abs(p.y)),vec2(.62,.56),vec2(1.36,1.62),.15); }
 float doorHole(vec2 p){ return rb(vec2(p.x,-p.y),vec2(-.61,.37),vec2(.49,2.35),.16); }
 float bodyGlass(vec2 p){ float d=min(min(frontGlass(p),chin(p)),min(rearGlass(p),skylight(p))); if(p.y>0.) d=min(d,doorGlass(p)); return d; }
@@ -53,7 +55,7 @@ function skin(inset, inner, isDoor, U) {
     : `vec3 c=vec3(.80,.81,.80); float st=vL.y-.62-.12*sin((vL.z+1.)*1.1); c=mix(c,vec3(.045,.10,.20),smoothstep(.02,.0,st)); c=mix(c,vec3(.80,.42,.10),smoothstep(.012,.0,abs(st-.045)-.012)); c=mix(vec3(.015),c,smoothstep(.010,.028,g));`}
         diffuseColor.rgb=c;`);
   };
-  m.customProgramCacheKey = () => 'skin' + inner + isDoor; return m;
+  m.userData.shell = true; m.customProgramCacheKey = () => 'skin' + inner + isDoor; return m;
 }
 function skinDepth(isDoor) {
   const m = new MeshDepthMaterial(); m.side = DoubleSide;
@@ -64,7 +66,7 @@ function glass(isDoor, U) {
   return new ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     vertexShader: 'varying vec2 vQ; varying vec3 vL,vN; uniform vec3 uEye; void main(){ vQ=uv; vL=(modelMatrix*vec4(position,1.)).xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vL,1.); }',
-    fragmentShader: `varying vec2 vQ; varying vec3 vL,vN; uniform vec3 uEye,uSunB,uSunC,uAmbC; uniform float uInvE,uNight,uTime; uniform sampler2D uPanel; uniform float uIn;
+    fragmentShader: `varying vec2 vQ; varying vec3 vL,vN; uniform vec3 uEye,uSunB,uSunC,uAmbC; uniform float uInvE,uNight,uTime; uniform sampler2D uPanel; uniform float uIn,uRain,uWind;
       ${HASH}
       ${SHAPES}
       void main(){ gX=vL.x;
@@ -82,6 +84,23 @@ function glass(isDoor, U) {
         float dust=smoothstep(.985,1.,h21(floor(vQ*vec2(520.,380.))));
         float toSun=pow(max(dot(V,uSunB),0.),10.); col+=uSunC*(scr*.010+dust*.018+.0012)*toSun*uIn; col+=uAmbC*(scr*.010+dust*.022+.004)*uIn;
         float edge=smoothstep(-.05,0.,g); col+=uAmbC*edge*.02;
+        if(uRain>.1 && uIn>.01){
+          // 機体座標に固定した水滴。対気速度で後ろに流れ、手前のガラスで光を拾う。
+          vec2 uv=vec2(vQ.x*21.,abs(vQ.y)*18.);
+          for(int i=0;i<2;i++){
+            vec2 p=uv*(i==0?1.:2.1);
+            float a=h21(vec2(floor(p.x),float(i)));
+            p.y-=uTime*(.12+.55*a);
+            p.x-=uWind*(.43+.22*sin(p.y*.45-uTime*1.3));
+            vec2 cell=floor(p);vec2 q=fract(p)-.5-(h22(cell)-.5)*.57;
+            float seed=h21(cell+19.);q.y*=.65;
+            float r=.042+.073*seed, d=length(q);
+            float dot1=1.-smoothstep(.004,.019,abs(d-r));
+            float gleam=1.-smoothstep(.01,.048,length(q-vec2(-.37,.45)*r));
+            float trail=exp(-q.x*q.x*1800.)*(1.-smoothstep(0.,.26,-q.y))*step(q.y,0.);
+            col+=uInvE*uIn*step(.52,seed)*vec3(.75,.86,1.)*(.075*dot1+.37*gleam+.032*trail);
+          }
+        }
         gl_FragColor=vec4(col,1.);
       }`,
   });
@@ -99,52 +118,60 @@ const thAt = (z, x) => { const { w, n } = section(z); return Math.asin(Math.min(
 
 export function createCabin(shared) {
   const scene = new Scene(), root = new Group(); scene.add(root);
-  const U = { uEye: { value: new Vector3() }, uSunB: { value: new Vector3() }, uSunC: { value: new Color() }, uAmbC: { value: new Color() }, uInvE: shared.uniforms.uInvE, uNight: shared.uniforms.uNight, uTime: shared.uniforms.uTime, uPanel: { value: null }, uIn: { value: 0 } };
+  const U = { uEye: { value: new Vector3() }, uSunB: { value: new Vector3() }, uSunC: { value: new Color() }, uAmbC: { value: new Color() }, uInvE: shared.uniforms.uInvE, uNight: shared.uniforms.uNight, uTime: shared.uniforms.uTime, uPanel: { value: null }, uIn: { value: 0 }, uRain: shared.uniforms.uRain, uWind: shared.uniforms.uWind };
   const inst = instruments(); U.uPanel.value = inst.tex;
   root.add(new Mesh(shell(0, false), skin(0, false, false, U)), new Mesh(shell(.045, false), skin(.045, true, false, U)));
   const rubber = new MeshLambertMaterial({ color: 0x101112, side: DoubleSide });
-  const fg = s => rloop(-1.93, -.6, -.70, 1.66, .10, (z, t) => [z, s * Math.max(thAt(z, .030), t - (z + .62) * .26)]);
+  const fg = s => rloop(-1.93, -.6, -.653, 1.66, .10, (z, t) => [z, s * Math.max(thAt(z, .030), t - (z + .62) * .26)]);
   for (const s of [-1, 1]) { root.add(new Mesh(rim(fg(s), -.004, .05), rubber)); root.add(new Mesh(rim(rloop(-1.66, 1.98, -1.04, 2.55, .10, (z, t) => [z, s * t]), -.004, .05), rubber)); root.add(new Mesh(rim(rloop(.62, .56, 1.36, 1.62, .15, (z, t) => [z, s * t]), -.004, .05), rubber)); root.add(new Mesh(rim(rloop(-.42, .10, .34, .44, .07, (z, t) => [z, s * t]), -.004, .05), rubber)); }
-  root.add(new Mesh(rim(rloop(-.555, .52, .405, 1.70, .13), -.004, .05), rubber));
+  root.add(new Mesh(rim(rloop(-.578, .52, .405, 1.70, .13), -.004, .05), rubber));
   root.add(new Mesh(rim(rloop(-.61, .37, .49, 2.35, .16, (z, t) => [z, -t]), .0, .05), rubber));
   const bodyGlass = new Mesh(shell(.02, false), glass(false, U)); bodyGlass.renderOrder = 10; root.add(bodyGlass);
   // 左前ドア（前縁が蝶番）
   const hinge = new Vector3(-.795, .9, -.61), door = new Group(), dIn = new Group(); door.position.copy(hinge); dIn.position.copy(hinge).negate(); door.add(dIn); root.add(door);
-  dIn.add(new Mesh(shell(0, true), skin(0, false, true, U)), new Mesh(shell(.04, true), skin(.04, true, true, U)), new Mesh(rim(rloop(-.555, .52, .405, 1.70, .13, (z, t) => [z, -t]), -.004, .045), rubber), new Mesh(rim(rloop(-.60, .38, .48, 2.34, .16, (z, t) => [z, -t]), .0, .045), rubber));
+  dIn.add(new Mesh(shell(0, true), skin(0, false, true, U)), new Mesh(shell(.04, true), skin(.04, true, true, U)), new Mesh(rim(rloop(-.578, .52, .405, 1.70, .13, (z, t) => [z, -t]), -.004, .045), rubber), new Mesh(rim(rloop(-.60, .38, .48, 2.34, .16, (z, t) => [z, -t]), .0, .045), rubber));
   const dg = new Mesh(shell(.02, true), glass(true, U)); dg.renderOrder = 10; dIn.add(dg);
-  const dark = new MeshStandardMaterial({ color: 0x1d1e20, roughness: .85 }), leather = new MeshStandardMaterial({ color: 0x3a3430, roughness: .72 }), metal = new MeshStandardMaterial({ color: 0x777a7d, roughness: .4, metalness: .6 });
+  const dark = new MeshStandardMaterial({ color: 0x1d1e20, roughness: .85 }), leather = new MeshStandardMaterial({ color: 0x3d3735, roughness: .58 }), metal = new MeshStandardMaterial({ color: 0x777a7d, roughness: .4, metalness: .6 });
   const add = (g, m, x, y, z, rx = 0, ry = 0, rz = 0, p = root) => { const o = new Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); p.add(o); return o; };
   add(new BoxGeometry(.05, .035, .16), dark, -.70, .92, .08, 0, 0, 0, dIn); add(new BoxGeometry(.05, .05, .34), dark, -.715, .66, -.06, 0, 0, 0, dIn);
   // 床・座席
   add(new BoxGeometry(1.30, .03, 2.5), new MeshStandardMaterial({ color: 0x26282a, roughness: .95 }), 0, .27, -.1);
-  const seat = (x, z) => { const s = new Group(); s.position.set(x, 0, z); root.add(s); add(new BoxGeometry(.50, .15, .48, 1, 1, 1), leather, 0, .56, -.02, .06, 0, 0, s); add(new CapsuleGeometry(.075, .36, 4, 12), leather, 0, .60, -.25, 0, 0, Math.PI / 2, s); const b = add(new BoxGeometry(.48, .66, .11), leather, 0, .93, .27, .20, 0, 0, s); for (const e of [-.2, .2]) add(new CapsuleGeometry(.05, .5, 4, 10), leather, e, 0, .05, 0, 0, 0, b); add(new BoxGeometry(.27, .17, .09), leather, 0, 1.36, .37, .2, 0, 0, s); add(new BoxGeometry(.42, .24, .4), dark, 0, .4, 0, 0, 0, 0, s); };
+  const piping = new MeshStandardMaterial({color:0x826952,roughness:.76});
+  const pad = (x,y,z,r) => new RoundedBoxGeometry(x,y,z,3,r);
+  function seat(x,z) {
+    const s=new Group(); s.position.set(x,0,z); root.add(s);
+    add(pad(.5,.14,.55,.063),leather,0,.56,-.031,.055,0,0,s);
+    add(pad(.42,.24,.4,.028),dark,0,.4,0,0,0,0,s);
+    const back=add(pad(.47,.69,.132,.055),leather,0,.93,.165,.18,0,0,s);
+    for(const sign of [-1,1]) {
+      add(pad(.099,.59,.112,.049),leather,sign*.187,.002,-.048,0,sign*-.17,0,back);
+      add(new CapsuleGeometry(.0018,.482,4,7),piping,sign*.163,0,-.098,0,0,0,back);
+      add(new CylinderGeometry(.008,.008,.10,12),metal,sign*.086,.358,0,0,0,0,back);
+    }
+    add(pad(.315,.185,.152,.062),leather,0,.45,-.021,-.22,0,0,back);
+    add(pad(.279,.14,.071,.035),leather,0,.439,-.074,-.22,0,0,back);
+  }
   seat(-.37, .16); seat(.37, .16); seat(-.37, 1.02); seat(.37, 1.02);
   // 計器盤と中央の台
   const panel = add(new PlaneGeometry(.86, .40), new ShaderMaterial({ uniforms: { t: { value: inst.tex }, uInvE: U.uInvE, uNight: U.uNight, uAmbC: U.uAmbC }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform float uInvE,uNight; uniform vec3 uAmbC; void main(){ vec3 c=texture2D(t,v).rgb; c*=c; gl_FragColor=vec4(c*uInvE*(.95-.35*uNight)+uAmbC*.02,1.); }' }), .13, .67, -1.17, -.40);
-  const housing = add(new BoxGeometry(.90, .44, .14), dark, .13, .655, -1.255, -.40); const vis = add(new BoxGeometry(.94, .018, .22), dark, .13, .868, -1.235, .10); const top = add(new BoxGeometry(.88, .016, .50), dark, .13, .835, -1.54, -.05);
+  const housing = add(pad(.90, .44, .14,.031), dark, .13, .655, -1.255, -.40); const vis = add(pad(.94, .018, .22,.008), dark, .13, .868, -1.235, .10); const top = add(new BoxGeometry(.88, .016, .50), dark, .13, .835, -1.54, -.05);
   add(new BoxGeometry(.24, .26, .52), dark, .0, .40, -.90, .12); add(new BoxGeometry(.20, .015, .44), metal, .0, .545, -.88, .12);
   for (let i = 0; i < 10; i++) add(new CylinderGeometry(.008, .008, .02, 8), metal, -.06 + (i % 5) * .03, .56 - Math.floor(i / 5) * .0, -.80 - Math.floor(i / 5) * .12, .1);
   // 操縦桿（操縦士側）
   add(new CylinderGeometry(.014, .018, .55, 10), dark, .37, .58, -.42, -.35); const grip = add(new CapsuleGeometry(.021, .1, 4, 10), dark, .37, .86, -.52, -.2);
-  // 操縦士。装飾のない簡素な人形
-  const suit = new MeshStandardMaterial({ color: 0xb9c0c8, roughness: .95 }), skinM = new MeshStandardMaterial({ color: 0x8a6550, roughness: .8 }), hat = new MeshStandardMaterial({ color: 0x15171a, roughness: .45 });
-  const pilot = new Group(); pilot.position.set(.37, 0, .12); root.add(pilot);
-  const torso = add(new CapsuleGeometry(.165, .32, 8, 20), suit, 0, .90, .02, .08, 0, 0, pilot); torso.scale.set(1.18, 1, .78);
-  const head = new Group(); head.position.set(0, 1.29, -.02); pilot.add(head); add(new SphereGeometry(.098, 24, 18), skinM, 0, 0, 0, 0, 0, 0, head).scale.set(.9, 1.15, 1.02); add(new SphereGeometry(.104, 28, 16, 0, 7, 0, 1.75), hat, 0, .014, .012, 0, 0, 0, head).scale.set(.95, 1.12, 1.08);
-  for (const s of [-1, 1]) { add(new CylinderGeometry(.034, .038, .034, 20), hat, s * .094, -.004, .008, 0, 0, Math.PI / 2, head); } add(new CapsuleGeometry(.006, .09, 3, 6), hat, -.06, -.07, -.09, Math.PI / 2, .5, 0, head);
-  const arm = (x0, y0, z0, x1, y1, z1, r) => { const a = new Vector3(x0, y0, z0), b = new Vector3(x1, y1, z1), o = new Mesh(new CapsuleGeometry(r, a.distanceTo(b), 4, 12), suit); o.position.copy(a).lerp(b, .5); o.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize()); pilot.add(o); };
-  arm(-.19, 1.06, .02, -.22, .80, -.14, .048); arm(-.22, .80, -.14, -.25, .62, -.36, .04); arm(.19, 1.06, .02, .21, .84, -.18, .048); arm(.21, .84, -.18, .04, .80, -.58, .04); arm(-.09, .62, -.05, -.12, .60, -.5, .075); arm(.09, .62, -.05, .12, .60, -.5, .075);
+  const captain = createCaptain(root);
+  const { pilot, head } = captain;
   // 脚・尾部・回転翼
   for (const s of [-1, 1]) { add(new CylinderGeometry(.032, .032, 2.6, 12), metal, s * .86, -.33, -.2, Math.PI / 2); for (const z of [-.75, .55]) add(new CylinderGeometry(.026, .026, .62, 10), metal, s * .72, -.10, z, 0, 0, s * -.55); }
   add(new CylinderGeometry(.10, .18, 3.2, 20), new MeshStandardMaterial({ color: 0xcfd0cd, roughness: .35 }), 0, 1.24, 4.0, Math.PI / 2 + .02); add(new BoxGeometry(.04, .9, .42), new MeshStandardMaterial({ color: 0x0c1a33, roughness: .4 }), 0, 1.6, 5.5, .35);
   add(new CylinderGeometry(.045, .06, .52, 16), metal, 0, 2.08, .35); add(new CylinderGeometry(.13, .13, .09, 20), dark, 0, 2.30, .35); const cowl = add(new SphereGeometry(1, 36, 14, 0, 7, 0, Math.PI / 2), new MeshStandardMaterial({ color: 0xcfd0cd, roughness: .35 }), 0, 1.70, .85); cowl.scale.set(.40, .26, 1.15); const cowl2 = add(new SphereGeometry(1, 28, 12, 0, 7, 0, Math.PI / 2), new MeshStandardMaterial({ color: 0x0c1a33, roughness: .4 }), 0, 1.86, .40); cowl2.scale.set(.15, .17, .38);
-  const blade = new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uSpin: { value: 0 }, uAmbC: U.uAmbC, uA: { value: 1 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 p; uniform float uSpin,uA; uniform vec3 uAmbC; void main(){ float r=length(p),a=atan(p.y,p.x); float w=0.; for(int i=0;i<3;i++){ float d=mod(a-uSpin-float(i)*2.0944+3.14159,6.28318)-3.14159; w+=exp(-pow(d*r/(.35+.16*r),2.)); } float al=(.030+.26*w)*smoothstep(5.1,3.6,r)*smoothstep(.25,.5,r)*uA; gl_FragColor=vec4(uAmbC*.05,al); }' });
+  const blade = new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, uniforms: { uSpin: { value: 0 }, uAmbC: U.uAmbC, uA: { value: 1 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 p; uniform float uSpin,uA; uniform vec3 uAmbC; void main(){ float r=length(p),a=atan(p.y,p.x); float w=0.; for(int i=0;i<3;i++){ float d=mod(a-uSpin-float(i)*2.0944+3.14159,6.28318)-3.14159; w+=exp(-pow(abs(d*r)/(.35+.16*r),2.)); } float al=(.05+.40*w)*(1.-smoothstep(3.6,5.1,r))*smoothstep(.25,.5,r)*uA; gl_FragColor=vec4(uAmbC*.05,al); }' });
   const disc = new Mesh(new RingGeometry(.2, 5.1, 72, 1), blade); disc.rotation.x = -Math.PI / 2; disc.position.set(0, 2.30, .35); disc.renderOrder = 4; root.add(disc);
   // 照明
   const hemi = new HemisphereLight(0xffffff, 0x222222, 1), sun = new DirectionalLight(0xffffff, 1), glow = new PointLight(0xa8c4ff, 0, 2.6, 1.6), dome = new PointLight(0xffc489, 0, 3, 1.7); sun.position.set(0, 1, 0); glow.position.set(.13, .96, -.50); dome.position.set(0, 1.64, .55); scene.add(hemi, sun, sun.target, glow, dome);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2; Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 1, far: 20 }); sun.shadow.bias = -.006; sun.shadow.normalBias = .03; sun.target.position.set(0, .9, 0);
-  root.traverse(o => { if (!o.isMesh || o === bodyGlass || o === dg || o === disc || o === panel) return; o.castShadow = o.receiveShadow = true; const g = o.geometry, isShell = o.material.onBeforeCompile && g.attributes.position.count > 2000 && o.material.isMeshStandardMaterial; if (isShell) o.customDepthMaterial = skinDepth(o.parent === dIn); });
-  return { scene, U, door, inst, blade, hemi, sun, glow, dome, head, pilot, housing, panel, grip };
+  root.traverse(o => { if (!o.isMesh || o === bodyGlass || o === dg || o === disc || o === panel) return; o.castShadow = o.receiveShadow = true; if (o.material.userData.shell) o.customDepthMaterial = skinDepth(o.parent === dIn); });
+  return { scene, U, door, inst, blade, hemi, sun, glow, dome, head, pilot, captain, housing, panel, grip };
 }
 
 // 計器の絵（自作の汎用表示）

@@ -4,9 +4,17 @@
   "description": "港灯 — 横浜ヘリ遊覧の試作",
   "scripts": {
     "build": "node build.mjs",
-    "shot": "node test/shot.mjs 2.4,12,29.5,59.4 medium \"\" 1600x900",
-    "shot:real": "REAL=1 node test/shot.mjs 2.4,12,29.5,59.4 medium \"\" 1600x900",
-    "flow": "node test/flow.mjs"
+    "build:cloudflare": "node build.mjs --cloudflare",
+    "shot": "node test/shot.mjs title,6,19,53,94,137,147 medium \"\" 1600x900",
+    "shot:real": "REAL=1 node test/shot.mjs title,6,19,53,94,137,147 medium \"\" 1600x900",
+    "flow": "node test/flow.mjs",
+    "test": "node test/flight.mjs",
+    "flow:real": "REAL=1 node test/flow.mjs",
+    "flow:cloudflare": "REAL=1 SHOT_CLOUDFLARE=1 node test/flow.mjs",
+    "movie:real": "REAL=1 node test/movie.mjs",
+    "movie:audio": "node test/movie-audio.mjs",
+    "movie:encode": "node test/movie-encode.mjs",
+    "test:live": "REAL=1 node test/live.mjs"
   },
   "dependencies": {
     "@takram/three-atmosphere": "^0.19.1",
@@ -23,5 +31,6 @@
     "playwright-core": "^1.66.1",
     "pngjs": "^7.0.0"
   },
-  "private": true
+  "private": true,
+  "type": "module"
 }

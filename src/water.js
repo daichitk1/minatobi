@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, HalfFloatType, Matrix4, Mesh, PerspectiveCamera, Plane, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
 import { SEA_Y } from './config.js';
-import { HASH } from './glsl.js';
+import { HASH, HAZE } from './glsl.js';
 
 function radialGrid() {
   const rings = 90, seg = 144, pos = [], idx = [];
@@ -44,9 +44,10 @@ export class Water {
 const VERT = `varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); w.y-=dot(w.xz,w.xz)/12742000.; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const FRAG = /* glsl */`
 precision highp float;
-varying vec3 vP; uniform vec3 uCam,uSunW,uSunCol,uAmb; uniform float uTime,uInvE,uNight; uniform samplerCube uSkyCube;
+varying vec3 vP; uniform vec3 uCam,uSunW,uSunCol,uAmb; uniform float uTime,uNight; uniform samplerCube uSkyCube;
 uniform sampler2D uRefl; uniform mat4 uReflMat; uniform vec2 uUp,uTan;
 ${HASH}
+${HAZE}
 vec3 gn(vec2 p){ // 勾配ノイズの傾き
   vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),du=6.*f*(1.-f);
   float a=h21(i),b=h21(i+vec2(1,0)),c=h21(i+vec2(0,1)),d=h21(i+vec2(1,1));
@@ -59,9 +60,9 @@ void main(){
   float L=26.,A=.018;
   for(int i=0;i<5;i++){ vec2 q=(p+uTime*vec2(1.1,.7)*sqrt(L)*.32)/L; float keep=1.-smoothstep(L*.12,L*.55,fp);
     s+=gn(q).yz*A*keep*m[0].x*1.25; rough+=A*A*.55*(1.-keep); p=m*p; L*=.36; A*=1.28; }
-  float gust=.55+.9*vnoise(vP.xz/420.+uTime*.01); s*=gust; rough*=gust*gust;
+  float gust=.55+.26*uRain+.9*vnoise(vP.xz/420.+uTime*.01); s*=gust; rough*=gust*gust;
   vec3 N=normalize(vec3(-s.x,1.,-s.y)); vec3 R=reflect(-V,N); R.y=abs(R.y)+.004; R=normalize(R);
-  float NV=max(dot(N,V),0.); float sig=sqrt(rough);
+  float NV=clamp(dot(N,V),0.,1.); float sig=sqrt(rough);
   float F=.02+.98*pow(1.-NV,5.)/(1.+18.*sig);
   vec3 sky=textureLod(uSkyCube,normalize(R+vec3(0.,sig*1.2,0.)),1.+sig*14.).rgb;
   // 建物と灯りの映り込み。波で縦に伸びる
@@ -71,14 +72,22 @@ void main(){
   uv+=side*s.x*.35/uTan.x+uUp*(s.y*.9)/uTan.y*.5;
   vec4 acc=vec4(0.); float ws=0.;
   for(int i=0;i<14;i++){ float t=(float(i)+jit)/14.*2.-1.; float w=exp(-2.2*t*t); vec2 o=uUp*t*len+side*(h21(vec2(float(i),jit*17.))-.5)*len*.05;
-    vec2 q=uv+o; float in1=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.); acc+=texture2D(uRefl,q)*w*in1; ws+=w*max(in1,.35); }
+    vec2 q=uv+o; float in1=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.); // 異常な 1 サンプルが波の範囲全体に拡大しないようにする。
+    vec4 sampleColor=texture2D(uRefl,q);
+    if(!any(isnan(sampleColor))&&!any(isinf(sampleColor))) acc+=sampleColor*w*in1;
+    ws+=w*max(in1,.35);
+  }
   acc/=ws; acc.a=clamp(acc.a,0.,1.);
+  sky=mix(sky,vec3(.12,.15,.19)*uInvE*(1.+uDay)*(1.-.86*uDeep),uCloud*.77);
+  sky+=vec3(.028,.033,.064)*uDeep*uInvE;
   vec3 refl=sky*(1.-acc.a)+acc.rgb;
-  vec3 body=vec3(.006,.016,.020)*uAmb;
+  // 深い港の青みと街明かりの映り込み。上空でも暗部を潰さない。
+  vec3 body=vec3(.006,.024,.036)*uAmb + vec3(.004,.011,.021)*uInvE;
+  refl+=acc.rgb*.48;
   vec3 col=refl*F+body*(1.-F);
   // 低い太陽のきらめき
-  vec3 H=normalize(V+uSunW); float c2=H.y*H.y; float al=max(rough*2.+.0012,.0012);
+  vec3 H=normalize(V+uSunW); float c2=max(H.y*H.y,1e-5); float al=max(rough*2.+.0012,.0012);
   float D=exp(-(1.-c2)/(c2*al))/(3.14159*al*c2*c2); col+=uSunCol*D*.25*F*step(0.,uSunW.y+.02);
-  gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(harborHaze(col,dist),1.);
 }
 `;
