@@ -20,6 +20,18 @@ if (real) {
 }
 await p.goto(entry + `?manual&shot&q=${q}&pr=1${real ? '&real' : ''}${extra}`);
 await p.waitForFunction(() => window.__heli?.atmo && window.__heli?.captainReady, null, { timeout: 300000 });
+// 撮影前に、口の形を追加した後も各表情が独立して動くことを確認する。
+await p.evaluate(() => {
+  const { cabin: { captain }, plan: { T } } = window.__heli;
+  const face = captain.head.getObjectByName('face');
+  const weight = name => face.morphTargetInfluences[face.morphTargetDictionary[name]];
+  captain.animate(6, T, .8, 1, 0, .5);
+  if (!(captain.head.rotation.y > 1 && weight('smile') > .5 && weight('speak') > 0 &&
+        weight('blink') === 0 && weight('round') === .5)) throw Error('機長の挨拶の表情が不正です');
+  captain.animate(T.lift, T, 0, 1, 0);
+  if (!(Math.abs(captain.head.rotation.y) < .4 && weight('smile') === 0 &&
+        weight('speak') === 0 && weight('round') === 0)) throw Error('離陸時に機長が前方を向いていません');
+});
 for (const t of times.split(',')) {
   const t0 = Date.now();
   const info = await p.evaluate(async t => {
