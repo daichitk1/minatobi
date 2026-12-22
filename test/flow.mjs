@@ -98,18 +98,18 @@ try{
   assert.ok(await page.evaluate(()=>document.getElementById('sampleAudio').paused));
   await ready();
   await shot('title');
-  for(const [w,h] of [[390,844],[320,620],[844,390],[1366,768]]){
+  for(const [w,h] of [[390,844],[320,620],[375,667],[844,390],[1366,768]]){
     await page.setViewportSize({width:w,height:h});
     await page.waitForTimeout(500);
     const layout = await page.evaluate(()=>{
       const title=document.getElementById('title');
       const bounds=id=>document.getElementById(id).getBoundingClientRect();
       const over=[...document.querySelectorAll('#title button,#summary')].filter(b=>b.scrollWidth>b.clientWidth+2);
-      return {extra:title.scrollWidth-title.clientWidth,over:over.map(b=>b.textContent),goBottom:bounds('go').bottom,footer:bounds('cred').top};
+      return {extra:title.scrollWidth-title.clientWidth,over:over.map(b=>b.textContent),controlsBottom:Math.max(bounds('go').bottom,bounds('listen').bottom,document.querySelector('.notice').getBoundingClientRect().bottom),footer:bounds('cred').top};
     });
     log('幅',w,h,layout);
     assert.ok(layout.extra<=1 && !layout.over.length);
-    assert.ok(layout.goBottom<=layout.footer, JSON.stringify(layout));
+    assert.ok(layout.controlsBottom<=layout.footer, JSON.stringify(layout));
     await shot('layout'+w);
     await page.locator('#go').scrollIntoViewIfNeeded();
     if(w<=844)await shot('scroll'+w);

@@ -2,3 +2,11 @@ node_modules/
 dist/
 shots/
 .cloudflare/
+.wrangler/
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+/HANDOFF.md
+.DS_Store

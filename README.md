@@ -1,27 +1,12 @@
-# 港灯（みなとび）横浜ヘリ遊覧
+# 港灯（みなとび）｜横浜ヘリ遊覧
 
-[公開サイトを開く](https://minatobi.cat-and-mountain.com/)　·　[軽い画質で開く](https://minatobi.cat-and-mountain.com/?q=low)
+[横浜上空を飛ぶ](https://minatobi.cat-and-mountain.com/)　·　[軽量モードで開く](https://minatobi.cat-and-mountain.com/?q=low)
 
-横浜港をヘリコプターの助手席から眺める、ブラウザ用の3D遊覧です。プラン、時間帯、天気を選ぶと、架空の機長が日本語で話しかけます。操縦は自動です。出発地点に着陸すると停止し、同じ便への再搭乗かプランの選び直しができます。
+横浜港を上空から眺める、ブラウザで楽しめる3Dヘリ遊覧です。夕暮れのみなとみらいを一周したり、雨の夜にベイブリッジを渡ったり。操縦は機長に任せて、気になる景色をドラッグで見回せます。
 
-## 使い方
+![港灯の夕暮れの横浜港](src/assets/harbor.webp)
 
-Node.js 22.12 以降を推奨します。開発を引き継ぐ場合は [HANDOFF.md](HANDOFF.md) の冒頭も参照してください。
-
-```sh
-npm ci --legacy-peer-deps
-npm run build
-```
-
-出力は `dist/minatobi-heli-yokohama.html` の1ファイルです。WebGL 2 が使える PC の Chrome または Edge で開きます。ローカルファイルが制限される場合、次のコマンドで同じ PC のブラウザから確認できます。
-
-```sh
-python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
-```
-
-[ローカルで開く](http://127.0.0.1:4173/minatobi-heli-yokohama.html)
-
-**ネット接続が必要です。** 建物・橋・地形・写真は PLATEAU、標高と広域の写真は国土地理院から取得します。表示範囲・画質により数百 MB 以上になるため、Wi-Fi を推奨します。表示が重いときは右上の画質を「軽い」に切り替えます。機長の顔、案内音声、字幕、飛行時計、航路図は同梱しています。マイクの利用、音声認識、会話サーバーはありません。
+## どのコースを飛ぶ？
 
 | プラン | 所要時間 | 水平距離 | 巡航高度 | 主な見どころ |
 | --- | --- | --- | --- | --- |
@@ -45,6 +30,34 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 | スペース | 一時停止・再開 |
 | Esc | 航路図を閉じる |
 
+## ローカルで動かす
+
+Node.js 22.12 以降を推奨します。
+
+```sh
+npm ci --legacy-peer-deps
+npm test
+npm run build
+```
+
+出力は `dist/minatobi-heli-yokohama.html` の1ファイルです。WebGL 2 が使える PC の Chrome または Edge で開きます。ローカルファイルが制限される場合、次のコマンドで同じ PC のブラウザから確認できます。
+
+```sh
+python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+```
+
+[ローカルで開く](http://127.0.0.1:4173/minatobi-heli-yokohama.html)
+
+**ネット接続が必要です。** 建物・橋・地形・写真は PLATEAU、標高と広域の写真は国土地理院から取得します。表示範囲・画質により数百 MB 以上になるため、Wi-Fi を推奨します。表示が重いときは右上の画質を「軽い」に切り替えます。機長の顔、案内音声、字幕、飛行時計、航路図は同梱しています。マイクの利用、音声認識、会話サーバーはありません。
+
+## データと素材の出典
+
+- 建物・橋・航空写真は[国土交通省 PLATEAU](https://www.mlit.go.jp/plateau/)のデータを加工して作成しています。地形は PLATEAU Terrain を使用しています。
+- 広域写真、水面の形、航路図の海岸線には[国土地理院のシームレス空中写真・標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工して使用しています。待機画面もこれらの地理データを使って描画しています。
+- 架空の機長には MakeHuman / MPFB の CC0 素材を加工して使用し、日本語の案内は Kokoro-82M で合成しています。
+
+地形の承認表記、素材の入手先、ライブラリのライセンスは [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) にまとめています。
+
 ## 開発と検証
 
 `src/flight.js` は航路、速度、高度、機首、視点と運航時刻を定義します。`src/guide.js` の案内時刻を、音源の再生、口の動き、画面と動画の字幕が共用します。前回の選択は端末内に保存します。URL に `?plan=bridge&time=morning&weather=cloudy&q=low` のように付けると初期値を指定できます。
@@ -66,26 +79,9 @@ REAL=1 node test/shot.mjs title,75,100,200 medium "&plan=bridge&time=day&weather
 
 `SHOT_HTTP=1` は HTML 本体だけを Playwright のローカル応答で渡します。地図は4配信元から取得します。`SHOT_DIR` で保存先を変更できます。ソフトウェア描画時は `SHOT_LLVMPIPE=1` で Mesa を選べます。テストのうち `flow:real` はボタン操作の合間に時計を進め、`test:live` は指定した全便を通常の時間で再生します。`REAL=1` のない従来の `shot` と `flow` は仮データ専用です。実景の確認には使いません。
 
-## Cloudflare での更新
+## 静的サイト用のビルド
 
-本番は Cloudflare Workers の静的アセット専用 Worker `minatobi` です。独自ドメインは [minatobi.cat-and-mountain.com](https://minatobi.cat-and-mountain.com/)。`workers.dev` でも同じ内容を配信します。認証はありません。`noindex, nofollow` は検索エンジン向けの指定です。GitHub に push しても自動では公開されません。
-
-ローカルでビルドし、アップロードせずに検証できます。Cloudflare CLI 1.3.0 の実行には Node.js 22.19 以降を使用してください。通常のアプリ開発には CLI は不要です。
-
-```sh
-npm test
-npm run build:cloudflare
-npx cf@1.3.0 deploy ./dist/cloudflare --dry-run
-```
-
-`dist/cloudflare` に入るのは、単体版と同じ内容の `index.html` とレスポンスヘッダーを指定する `_headers` だけです。リポジトリ直下の `index.html` はビルド用のひな型です。公開を更新する場合だけ、対象アカウントで認証した上で上の最後のコマンドから `--dry-run` を外して実行します。対象は [cloudflare.config.ts](cloudflare.config.ts) で指定します。ドメインの追加や手動の DNS 設定は不要です。
-
-公開後は次のテストで、独自ドメインの HTTPS 応答、ヘッダー、配信中と手元の HTML の一致、4配信元の実データ、搭乗から到着までの画面と音声を確認できます。比較の際は Cloudflare がブラウザ向けに自動挿入する計測タグだけを除外します。ローカル応答を使う `SHOT_HTTP` は外します。
-
-```sh
-unset SHOT_HTTP
-CHROME_PATH=/usr/bin/chromium npm run flow:cloudflare
-```
+`npm run build:cloudflare` で `dist/cloudflare` に単体版と同じ内容の `index.html` とレスポンスヘッダー用の `_headers` を出力します。リポジトリ直下の `index.html` はビルド用のひな型です。別の環境で配信する場合は、配信先とドメインを自分の環境に合わせてください。
 
 ## 動画
 
