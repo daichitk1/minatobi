@@ -45,13 +45,13 @@ export function createBuildingSystem(shared) {
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz; vWN=mat3(modelMatrix)*normal; vB=aB;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + FRAG)
-        .replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=normalize(vNormal); if(dot(normal,vViewPosition)<0.) normal=-normal; vec3 nonPerturbedNormal=normal;')
+        .replace('#include <normal_fragment_begin>', 'float faceDirection=1.; vec3 normal=facadeNormal(vNormal); if(dot(normal,vViewPosition)<0.) normal=-normal; vec3 nonPerturbedNormal=normal;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           #if TEXTURED==0
             float sd=vB.x; diffuseColor.rgb=mix(mix(vec3(.27,.25,.23),vec3(.42,.39,.35),sd),vec3(.24,.24,.26),step(.7,fract(sd*7.3)));
-            if(abs(normalize(vWN).y)>.6) diffuseColor.rgb*=.72;
+            if(abs(facadeNormal(vWN).y)>.6) diffuseColor.rgb*=.72;
           #endif`)
-        .replace('#include <opaque_fragment>', 'outgoingLight=harborHaze(outgoingLight,length(uCam-vWP));\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', 'if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))outgoingLight=diffuseColor.rgb*.32*uInvE; outgoingLight=harborHaze(outgoingLight,length(uCam-vWP));\n#include <opaque_fragment>')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += cityWindows(diffuseColor.rgb);`);
     };
@@ -116,6 +116,11 @@ varying vec3 vWP; varying vec3 vWN; varying vec4 vB;
 uniform float uGlow, uNight; uniform samplerCube uSkyCube; uniform vec3 uCam;
 ${HASH}
 ${HAZE}
+// 一部の細い三角形は法線の長さが 0。ハーフフロートの映り込みにも有限値だけを書く。
+vec3 facadeNormal(vec3 n) {
+  float d=dot(n,n);
+  return d>1e-10 ? n*inversesqrt(d) : vec3(0.,1.,0.);
+}
 // 画素より小さくなった窓は、まず横方向を同じフロアの平均に寄せる。
 // 遠景で複数階をひとつの発光ブロックに置き換えない。
 vec3 winPat(vec2 sc,float lit,vec2 mg,float ty,vec3 c1,vec3 c2){
@@ -149,7 +154,7 @@ vec3 winPat(vec2 sc,float lit,vec2 mg,float ty,vec3 c1,vec3 c2){
   return light*pane.x*pane.y;
 }
 vec3 cityWindows(inout vec3 alb){
-  vec3 N=normalize(vWN); vec3 V=normalize(uCam-vWP); if(dot(N,V)<0.) N=-N;
+  vec3 N=facadeNormal(vWN); vec3 V=normalize(uCam-vWP); if(dot(N,V)<0.) N=-N;
   float ty=vB.w, y=vWP.y-vB.y, H=max(vB.z,1.);
   float wall=1.-smoothstep(.2,.45,abs(N.y));
   float lum=dot(alb,vec3(.3,.59,.11));
@@ -172,7 +177,7 @@ vec3 cityWindows(inout vec3 alb){
     refl=textureLod(uSkyCube,normalize(R),1.5).rgb*F*mix(.10,.72,dark)*vec3(.72,.87,1.)*wall*smoothstep(12.,45.,H);
   }
   if(wall<=0.||uGlow<=0.||ty<-.5) return refl+bounce;
-  vec3 T=normalize(vec3(N.z,0.,-N.x));
+  vec3 T=facadeNormal(vec3(N.z,0.,-N.x));
   float u=dot(vWP,T)+vB.x*37.;
   float fh=4.1,ww=2.9,lit=.49,I=.84; vec2 mg=vec2(.10,.245); vec3 c1=vec3(1.,.65,.33),c2=vec3(.80,.92,1.);
   if(ty>.5&&ty<1.5){fh=3.05;ww=4.3;lit=.31;mg=vec2(.235,.215);I=1.18;c1=vec3(1.,.66,.36);c2=vec3(1.,.88,.68);}

@@ -3,14 +3,17 @@ import fs from 'node:fs';
 
 export const real = process.env.REAL === '1';
 const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
-const html = new URL('../dist/minatobi-heli-yokohama.html', import.meta.url);
-const entry = process.env.SHOT_HTTP ? 'http://127.0.0.1:4391/minatobi-heli-yokohama.html' : html.href;
+const built = new URL('../dist/minatobi-heli-yokohama.html', import.meta.url);
 
-export async function launch(width, height) {
+export async function launch(width, height, html = built) {
+  const entry = process.env.SHOT_HTTP ? 'http://127.0.0.1:4391/minatobi-heli-yokohama.html' : html.href;
+  const mesa = process.env.SHOT_LLVMPIPE === '1';
   const browser = await chromium.launch({
     ...(real && proxy ? { proxy: { server: proxy } } : {}),
     executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    ...(mesa ? { env: { ...process.env, EGL_PLATFORM: 'surfaceless', LIBGL_ALWAYS_SOFTWARE: '1' } } : {}),
+    args: [...(mesa ? ['--use-gl=angle', '--use-angle=gl-egl', '--ozone-platform=headless'] : ['--use-angle=swiftshader']),
+      '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
       '--no-sandbox', '--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'],
   });
   const page = await browser.newPage({ viewport: { width, height } });

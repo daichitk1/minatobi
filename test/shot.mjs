@@ -1,5 +1,5 @@
 import { launch, real } from './browser.mjs';
-const [, , times = '56', q = 'low', extra = '', size = '1280x720'] = process.argv; const [w, h] = size.split('x').map(Number);
+const [, , times = '94', q = 'low', extra = '', size = '1280x720'] = process.argv; const [w, h] = size.split('x').map(Number);
 const { browser: b, page: p, logs, entry } = await launch(w, h);
 const hosts = new Map();
 let bytes = 0;
@@ -19,17 +19,17 @@ if (real) {
   });
 }
 await p.goto(entry + `?manual&shot&q=${q}&pr=1${real ? '&real' : ''}${extra}`);
-await p.waitForFunction(() => window.__heli?.atmo, null, { timeout: 300000 });
+await p.waitForFunction(() => window.__heli?.atmo && window.__heli?.captainReady, null, { timeout: 300000 });
 for (const t of times.split(',')) {
   const t0 = Date.now();
   const info = await p.evaluate(async t => {
     const a = window.__heli, S = a.tiles;
     a.state = t === 'title' ? 'title' : 'fly';
-    const T = t === 'title' ? 50 : +t;
-    a.headset = T > 8.2;
+    const T = t === 'title' ? a.preview : +t;
+    a.headset = T >= a.plan.T.headset;
     a.force = true;
     a.composer.passes.find(x => x.name === 'Cabin').enabled = t !== 'title' && !location.search.includes('nocab');
-    a.time = T;
+    a.time = a.t = T;
 
     // 読み込み中の GPU 描画を省き、タイルの選択とデコードを先に進める。
     const render = a.composer.render, reflect = a.water.renderReflection;
@@ -39,7 +39,7 @@ for (const t of times.split(',')) {
     try {
       for (let i = 0; i < (real ? 4000 : 400); i++) {
         a.render(T, 0);
-        a.settlePad(true);
+        if (t==='title' || T<=a.plan.T.lift || T>=a.plan.T.hover) a.settlePad(true);
         await new Promise(r => setTimeout(r, 25));
         const pr = S.progress();
         if (real && i % 400 === 0) console.log('進捗', JSON.stringify(pr), a.blds, a.maskOk);
@@ -58,10 +58,12 @@ for (const t of times.split(',')) {
     gl.readPixels(0, Math.floor(gl.drawingBufferHeight / 2), gl.drawingBufferWidth, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
     const peak = row.reduce((max, v, i) => i % 4 === 3 ? max : Math.max(max, v), 0);
     document.getElementById('fade').style.opacity = 0;
-    if (t !== 'title') {
-      document.getElementById('title').style.display = 'none';
-      document.getElementById('hint').style.display = 'none';
-      document.getElementById('hud').hidden = false;
+    document.getElementById('poster').hidden = true;
+    document.getElementById('title').hidden = t !== 'title';
+    if (t === 'title') {
+      document.getElementById('go').disabled = false;
+      document.getElementById('goLabel').textContent = '搭乗する';
+      document.getElementById('load').textContent = '自動飛行　・　機長の日本語ガイド付き';
     }
     const sets = S.sets.map(({id, t}) => {
       let textured = 0;

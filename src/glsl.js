@@ -6,11 +6,15 @@ float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mi
 
 // 地表付近の霞。空の散乱とは別に、遠い街と山のコントラストだけを和らげる。
 export const HAZE = /* glsl */`
-uniform float uInvE;
+uniform float uInvE, uCloud, uRain, uDay, uDeep;
 vec3 harborHaze(vec3 color, float distanceM) {
   float path=max(distanceM-450.,0.);
   float veil=.84*(1.-exp(-path/11500.));
   vec3 air=mix(vec3(.24,.145,.116),vec3(.102,.078,.12),uNight);
+  air=mix(air,vec3(.40,.56,.71),uDay);
+  air=mix(air,vec3(.049,.044,.076),uDeep);
+  air=mix(air,mix(vec3(.27,.30,.37),vec3(.051,.058,.081),uDeep)*(1.+uDay),uCloud);
+  veil=mix(veil,.98*(1.-exp(-path/3100.)),uCloud*.47+uRain*.5);
   return mix(color,air*uInvE,veil);
 }
 `;

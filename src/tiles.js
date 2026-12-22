@@ -66,7 +66,7 @@ export function createTiles({ quality, renderer, buildings, groundMat, onError, 
     new YokohamaOrtho({ url: ORTHO_URL, levels: 19, tileDimension: 256 }),
   ] }));
   share(ter, 5); sets.push({ id: 'terrain', t: ter });
-  ter.addEventListener('load-error', e => { if (!e.tile) onError('terrain', e.error); });
+  ter.addEventListener('load-error', e => { if (!e.tile) onError('terrain', e.error, true); });
 
   for (const b of BUILDINGS) {
     if ((b.level || 0) > quality.level) continue;

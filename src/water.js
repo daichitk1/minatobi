@@ -60,9 +60,9 @@ void main(){
   float L=26.,A=.018;
   for(int i=0;i<5;i++){ vec2 q=(p+uTime*vec2(1.1,.7)*sqrt(L)*.32)/L; float keep=1.-smoothstep(L*.12,L*.55,fp);
     s+=gn(q).yz*A*keep*m[0].x*1.25; rough+=A*A*.55*(1.-keep); p=m*p; L*=.36; A*=1.28; }
-  float gust=.55+.9*vnoise(vP.xz/420.+uTime*.01); s*=gust; rough*=gust*gust;
+  float gust=.55+.26*uRain+.9*vnoise(vP.xz/420.+uTime*.01); s*=gust; rough*=gust*gust;
   vec3 N=normalize(vec3(-s.x,1.,-s.y)); vec3 R=reflect(-V,N); R.y=abs(R.y)+.004; R=normalize(R);
-  float NV=max(dot(N,V),0.); float sig=sqrt(rough);
+  float NV=clamp(dot(N,V),0.,1.); float sig=sqrt(rough);
   float F=.02+.98*pow(1.-NV,5.)/(1.+18.*sig);
   vec3 sky=textureLod(uSkyCube,normalize(R+vec3(0.,sig*1.2,0.)),1.+sig*14.).rgb;
   // 建物と灯りの映り込み。波で縦に伸びる
@@ -72,8 +72,14 @@ void main(){
   uv+=side*s.x*.35/uTan.x+uUp*(s.y*.9)/uTan.y*.5;
   vec4 acc=vec4(0.); float ws=0.;
   for(int i=0;i<14;i++){ float t=(float(i)+jit)/14.*2.-1.; float w=exp(-2.2*t*t); vec2 o=uUp*t*len+side*(h21(vec2(float(i),jit*17.))-.5)*len*.05;
-    vec2 q=uv+o; float in1=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.); acc+=texture2D(uRefl,q)*w*in1; ws+=w*max(in1,.35); }
+    vec2 q=uv+o; float in1=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.); // 異常な 1 サンプルが波の範囲全体に拡大しないようにする。
+    vec4 sampleColor=texture2D(uRefl,q);
+    if(!any(isnan(sampleColor))&&!any(isinf(sampleColor))) acc+=sampleColor*w*in1;
+    ws+=w*max(in1,.35);
+  }
   acc/=ws; acc.a=clamp(acc.a,0.,1.);
+  sky=mix(sky,vec3(.12,.15,.19)*uInvE*(1.+uDay)*(1.-.86*uDeep),uCloud*.77);
+  sky+=vec3(.028,.033,.064)*uDeep*uInvE;
   vec3 refl=sky*(1.-acc.a)+acc.rgb;
   // 深い港の青みと街明かりの映り込み。上空でも暗部を潰さない。
   vec3 body=vec3(.006,.024,.036)*uAmb + vec3(.004,.011,.021)*uInvE;
