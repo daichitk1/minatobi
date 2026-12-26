@@ -43,11 +43,17 @@
   <p class="notice">「港灯」は架空の遊覧会社です。<span>Wi-Fi環境とヘッドホンを推奨します。</span></p>
 </section>
 <dialog id="atlas" aria-labelledby="atlasTitle">
-  <div class="row"><h2 id="atlasTitle">遊覧する街を選ぶ</h2><button id="dismiss" data-icon="close" aria-label="街の一覧を閉じる"></button></div>
+  <div class="row"><h2 id="atlasTitle">遊覧する街を選ぶ</h2><button id="mapMode" aria-controls="japanMap" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 6L9 3L15 6L21 3V18L15 21L9 18L3 21Z M9 3V18 M15 6V21"/></svg><span id="modeLabel">地図</span></button><button id="dismiss" data-icon="close" aria-label="街の一覧を閉じる"></button></div>
   <div class="filters"><input id="searchCity" type="search" placeholder="街・名所・地域コードで検索" aria-label="街・名所・地域コードで検索" autocomplete="off" autofocus>
     <select id="pref" aria-label="都道府県"><option value="">全国</option></select></div>
-  <div class="row atlas-info"><span id="count" role="status"></span><button id="sights" aria-pressed="false">名所案内あり</button><button id="resetCity">クリア</button></div>
-  <div id="results"></div>
+  <div class="row atlas-info"><span id="count" role="status"></span><button id="unseen" aria-pressed="false" hidden>未遊覧のみ</button><button id="sights" aria-pressed="false">名所めぐり</button><button id="resetCity">クリア</button></div>
+  <div id="browse">
+    <section id="japanMap" hidden aria-label="地図から遊覧する街を選ぶ">
+      <div class="map-nav"><button id="mapUp" aria-label="地図をひとつ戻る">‹ 戻る</button><strong id="mapScope"></strong><span id="mapTip"></span></div>
+      <div id="mapPlot"><svg id="mapView" aria-hidden="true"></svg></div>
+    </section>
+    <div id="results"></div>
+  </div>
 </dialog>
 <div id="hud" hidden>
   <div class="flight-top">
@@ -76,10 +82,11 @@
     <h2>おかえりなさい</h2>
     <p id="endText"></p>
     <button id="again" class="primary"><span>同じプランでもう一度</span><i data-icon="replay"></i></button>
-    <button id="back">プランを選び直す</button>
+    <div class="next"><button id="back">プランを選び直す</button><button id="nextCity" aria-haspopup="dialog">次の街を選ぶ<i data-icon="chevron"></i></button></div>
+    <p id="tripCount"></p>
   </div>
 </section>
-<footer id="cred">国土交通省の<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>・<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html" target="_blank" rel="noopener">国土数値情報</a>を加工　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　広域写真・水面・航路図：国土地理院のシームレス空中写真・標高タイルを加工　名所：<a href="https://maps.gsi.go.jp/vector/" target="_blank" rel="noopener">地理院地図Vector</a>参照</footer>
+<footer id="cred">国土交通省の<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>・<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html" target="_blank" rel="noopener">国土数値情報</a>を加工　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　広域写真・水面・航路図：国土地理院のシームレス空中写真・標高タイルを加工　地名：<a href="https://maps.gsi.go.jp/vector/" target="_blank" rel="noopener">地理院地図Vector</a>を加工</footer>
 <section id="fail" hidden><p id="failMsg"></p><p id="failDetail"></p><p><button id="changeCity">別の街を選ぶ</button> <button id="reload">再読み込み</button> <button id="failLow" hidden>「軽い」で開き直す</button></p></section>
 <script type="text/plain" id="notices">/*NOTICES*/</script>
 <script type="module">/*APP*/</script>

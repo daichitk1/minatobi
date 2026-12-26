@@ -5,7 +5,9 @@ import argparse
 import io
 import json
 import math
+import re
 import struct
+import tempfile
 import urllib.request
 import time
 import zipfile
@@ -14,12 +16,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from functools import lru_cache
 import numpy as np
+import alternate
+import konan
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = 'https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets'
+PUBLIC_INDEX = 'https://www.mlit.go.jp/plateau/open-data/'
 HALLS = 'https://nlftp.mlit.go.jp/ksj/gml/data/P05/P05-22/P05-22_GML.zip'
 FEATURES = json.loads((ROOT/'src/highlights.json').read_text())
+PLACES = json.loads((ROOT/'src/places.json').read_text())
 CACHE = ROOT/'shots/catalog'
 Z = 11
 T = 256 * 2**Z
@@ -31,7 +37,7 @@ def fetch(key, url):
         return None
     if path.exists():
         return path.read_bytes()
-    if not url.startswith(('https://assets.cms.plateau.reearth.io/', SOURCE, HALLS,
+    if not url.startswith(('https://assets.cms.plateau.reearth.io/', SOURCE, HALLS, PUBLIC_INDEX,
                            'https://cyberjapandata.gsi.go.jp/')):
         raise ValueError(url)
     path.parent.mkdir(exist_ok=True, parents=True)
@@ -63,9 +69,16 @@ def leaves(tile):
         yield tile['content'].get('boundingVolume', tile['boundingVolume'])['region']
 
 
+def tileset(item):
+    if item.get('source')=='archive':
+        return alternate.archive(item,fetch)[0]
+    return json.loads(fetch('tiles/'+item['id'],item['url']))
+
+
 def bounds(item):
-    data = fetch('tiles/'+item['id'], item['url'])
-    regions = np.array(list(leaves(json.loads(data)['root'])))
+    if item.get('source')=='osm':
+        return np.array(list(konan.bounds(0.)))
+    regions = np.array(list(leaves(tileset(item)['root'])))
     regions[:, :4] *= 180 / math.pi
     return regions
 
@@ -81,6 +94,27 @@ CENTERS = {
     '22306': [138.776,34.771], '34203': [132.913,34.344],
     '36387': [134.534,33.732],
 }
+
+
+# 案内中の山の稜線を標高タイルの拡大データでも確認した航路。
+# 周遊半径 (m)、発着場の方位 (東から時計回り、度)、最低巡航高度 (m)。
+APPROACH = {
+    '11343': (1075, 300, 390), '13402': (925, 120, 690),
+    '22225': (925, 15, 310), '25204': (1350, 15, 390),
+    '26465': (925, 270, 250), '30422': (1075, 330, 420),
+}
+
+
+# 目印を見下ろすとき、川や公園の向こうにも建物が続く地域。
+# 旋回の向きは保ち、隣接地域の建物も含めて発着場の高さを見積もる。
+ACROSS = {
+    '11107':'11108', '11228':'11227', '15102':'15103',
+    '27114':'27117', '27209':'27117', '40103':'40105',
+}
+APPROACH.update({
+    '11107':(1075,120,300), '11228':(1075,30,250), '15102':(1075,150,250),
+    '27114':(1075,75,270), '27209':(1075,90,330), '40103':(1075,15,300),
+})
 
 
 def town_halls(items):
@@ -233,6 +267,10 @@ def profile(code, data, sea, pos):
                     ridges = terrain[(y+dz/m).astype(int)-py[0], (x+dx/m).astype(int)-px[0]]
                     cost += 10*max(0, (ridges-h).max())
             options.append((cost, radius, start, deck, cruise, u, v))
+    if code in APPROACH:
+        radius, heading, floor = APPROACH[code]
+        options = [(cost, r, i, deck, max(alt, floor), u, v)
+                   for cost,r,i,deck,alt,u,v in options if (r, i*7.5)==(radius,heading)]
     # 発着場の四隅まで陸上の候補を優先。粗い地形で見落とす海岸や水路も調べる。
     best = min(options, key=lambda c:c[0])
     for candidate in sorted(options, key=lambda c:c[0]):
@@ -250,47 +288,166 @@ def profile(code, data, sea, pos):
     return dict(lon=lon,lat=lat,sea=sea,radius=radius,angle=start*7.5,deck=deck,alt=cruise)
 
 
-def main():
-    global CACHE
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cache', type=Path, default=CACHE)
-    parser.add_argument('--geoid', type=Path, default=Path('/usr/share/proj/egm96_15.gtx'))
-    args = parser.parse_args()
-    CACHE = args.cache
-    height = geoid(args.geoid)
-    items = json.loads(fetch('datacatalog_plateau-datasets',SOURCE))['datasets']
+def datasets(items):
+    # 全建築物の地域を先に集計し、画質や形式による取りこぼしを検出する。
+    all_areas = {}
     chosen, simple = {}, {}
     for item in items:
-        if item['type_en']!='bldg' or item['format']!='3D Tiles' or not item['texture']:
+        if item['type_en']!='bldg':
             continue
         key = item['ward_code'] or item['city_code']
+        if not key:
+            raise ValueError('地域コードのない建築物データ '+item['id'])
+        all_areas[key] = item
+        if item['format']!='3D Tiles' or not item['texture']:
+            continue
         if not key.isdigit() or len(key)!=5 or not item['id'].startswith(key+'_bldg_lod'):
             raise ValueError(item['id'])
         if item['lod']=='1':
             simple[key]=item['url']
         if int(item['lod'])<=3 and (key not in chosen or int(chosen[key]['lod'])<int(item['lod'])):
             chosen[key] = item
-    if not FEATURES.keys() <= chosen.keys():
+    if not all_areas:
+        raise ValueError('建築物のデータがありません')
+    alternate.add(all_areas, chosen, simple)
+    return all_areas, chosen, simple
+
+
+def public_index(html):
+    """公開一覧には、地図配信の対象街のほかに配布形式だけの自治体も含まれる。"""
+    block=re.search(r'<script [^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>',html.decode('utf8'),re.S)
+    if not block:
+        raise ValueError('国土交通省のオープンデータ一覧の形式を確認してください')
+    groups=json.loads(block[1])['props']['pageProps']['areas']['nodes']
+    municipalities={}
+    special={
+        # 23区の一括配布は各区で数え、特定の施設のサンプルは自治体として数えない。
+        'plateau-tokyo23ku-2022',
+        'plateau-tokyo-takeshiba-2023',
+        'plateau-27999-osaka-shi-2025',
+    }
+    for group in groups:
+        for pref in group['children']['nodes']:
+            for row in pref['opendatas']['nodes']:
+                city=row['city']
+                slug=city['url'].rstrip('/').split('/')[-1]
+                if slug in special:
+                    continue
+                match=re.fullmatch(r'plateau-(\d{5})-[a-z0-9-]+-(\d{4})',slug)
+                if not match:
+                    raise ValueError('公開一覧の地域コードを確認 '+city['cityName']+' '+slug)
+                record=(pref['name'],city['cityName'])
+                if municipalities.setdefault(match[1],record)!=record:
+                    raise ValueError('自治体名が重複 '+match[1])
+    if not municipalities:
+        raise ValueError('オープンデータ一覧に自治体がありません')
+    return municipalities
+
+
+def compare_public(index,areas,citygml):
+    names={a['cityCode']:(a['pref'],a['city'].replace('（テスト）','')) for a in areas.values()}
+    differences={k:v for k,v in index.items() if names.get(k)!=v}
+    print('国土交通省オープンデータ一覧',len(index),'市区町村。未収録または名称変更',len(differences),'件')
+    for code,(pref,name) in sorted(differences.items()):
+        print(' ',code,pref+name)
+    print('一覧以外で配信中の自治体', '、'.join(''.join(names[k]) for k in sorted(names.keys()-index.keys())) or 'なし')
+    # 配布が CityGML だけの街が新たに登録された場合も通知する。
+    standalone={row['city_code']:row['city'] for row in citygml
+                if row['city_code'] not in names and row['city_code'] not in ('13','13999','27999')}
+    print('CityGML の未収録自治体',len(standalone),'件')
+    for k,name in sorted(standalone.items()):
+        print(' ',k,name)
+    return not (differences or standalone)
+
+
+def compare(areas, all_areas, chosen, simple):
+    def name(record):
+        return record['pref'] + record['city'] + (record.get('ward') or '')
+    new=all_areas.keys()-areas.keys()
+    gone=areas.keys()-all_areas.keys()
+    unsupported=all_areas.keys()-(chosen.keys() & simple.keys())
+    changed=[]
+    for key in sorted(areas.keys() & chosen.keys()):
+        a,item=areas[key],chosen[key]
+        if (a['url']!=item['url'] or a.get('simple',a['url'])!=simple.get(key)
+                or a['year']!=item['year'] or a['lod']!=(int(item['lod']) or None)
+                or name(a)!=name(item).replace('\u200b','') or a['cityCode']!=item['city_code']):
+            changed.append(key)
+    print('PLATEAU VIEW',sum(not x.get('source') for x in all_areas.values()),'地域',
+          '配布 ZIP',sum(x.get('source')=='archive' for x in all_areas.values()),'地域',
+          'PLATEAU 由来の OSM',sum(x.get('source')=='osm' for x in all_areas.values()),'地域')
+    print('全体',len({x['pref'] for x in all_areas.values()}),'都道府県',
+          len({x['city_code'] for x in all_areas.values()}),'市区町村',len(all_areas),'地域')
+    for label,keys,items in [('未収録',new,all_areas),('収録後に削除',gone,areas),
+                             ('未対応形式',unsupported,all_areas),('建物または地名の変更',changed,chosen)]:
+        print(label,len(keys),'件')
+        for key in sorted(keys):
+            print(' ',key,name(items[key]))
+    return not (new or gone or unsupported or changed)
+
+
+def main():
+    global CACHE
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cache', type=Path, help='更新用データの保存先。--check で省略すると毎回最新の目録を取得')
+    parser.add_argument('--geoid', type=Path, default=Path('/usr/share/proj/egm96_15.gtx'))
+    parser.add_argument('--check', action='store_true',help='現在の収録地域とカタログの差分だけを表示する')
+    args = parser.parse_args()
+    if args.cache:
+        CACHE = args.cache
+    if args.check and not args.cache:
+        with tempfile.TemporaryDirectory() as folder:
+            CACHE = Path(folder)
+            catalog = json.loads(fetch('datacatalog_plateau-datasets',SOURCE))
+            index = public_index(fetch('mlit-open-data.html',PUBLIC_INDEX))
+    else:
+        catalog = json.loads(fetch('datacatalog_plateau-datasets',SOURCE))
+        if args.check:
+            index = public_index(fetch('mlit-open-data.html',PUBLIC_INDEX))
+    all_areas, chosen, simple = datasets(catalog['datasets'])
+    if args.check:
+        existing=json.loads((ROOT/'src/areas.json').read_text())
+        matched=compare(existing,all_areas,chosen,simple)
+        if not compare_public(index,existing,catalog['citygml']) or not matched:
+            raise SystemExit('カタログに変更があります。出力ファイルは更新していません。')
+        return
+    if all_areas.keys()!=chosen.keys() or chosen.keys()!=simple.keys():
+        raise ValueError('未対応の建築物データがあります。--check で差分を確認してください')
+    height = geoid(args.geoid)
+    if (not FEATURES.keys() <= chosen.keys() or not PLACES.keys() <= chosen.keys()
+            or (FEATURES.keys() & PLACES.keys())):
         raise ValueError('名所のある地域がカタログにありません')
+    archive_index={}
+    for key,item in chosen.items():
+        if item.get('source')=='archive':
+            archive_index[key]=alternate.archive(item,fetch)[1]
     halls = town_halls(chosen)
     def read(key):
         item = chosen[key]
         regions = bounds(item)
         # カタログの format_version が 1.0 でも実体が GLB / 1.1 の場合がある。
-        version = json.loads(fetch('tiles/'+item['id'],item['url']))['asset']['version']
+        version = None if item.get('source')=='osm' else tileset(item)['asset']['version']
         pos = center(key, regions, halls.get(key))
-        if key in FEATURES:
-            data = [regions, *[bounds(chosen[n]) for n in FEATURES[key][8:]]]
+        if item.get('source')=='osm':
+            regions=np.array(list(konan.bounds(height(*pos))))
+        neighbors = FEATURES.get(key, [])[8:]
+        if key in ACROSS:
+            neighbors = [*neighbors,ACROSS[key]]
+        if neighbors:
+            data = [regions, *[bounds(chosen[n]) for n in neighbors]]
             regions = np.vstack(data)
+        sights = FEATURES[key][6:8] if key in FEATURES else PLACES.get(key, [])
         return key, dict(pref=item['pref'],city=item['city'].replace('\u200b',''),cityCode=item['city_code'],
-                         ward=item['ward'] or '',year=item['year'],lod=int(item['lod']),url=item['url'],
+                         ward=item['ward'] or '',year=item['year'],lod=int(item['lod']) or None,url=item['url'],
+                         **({'source':item['source']} if 'source' in item else {}),
                          **({'glb':True} if version=='1.1' else {}),
-                         **({'sightGround':list(map(sight_ground, FEATURES[key][6:8]))} if key in FEATURES else {}),
-                         **({'simple':simple[key]} if item['lod']!='1' else {}),
+                         **({'sightGround':list(map(sight_ground, sights))} if sights else {}),
+                         **({'simple':simple[key]} if simple[key]!=item['url'] else {}),
                          **profile(key, regions, height(*pos), pos))
     with ThreadPoolExecutor(4) as pool:
         result = dict(pool.map(read,sorted(chosen)))
     text = ',\n'.join('  "'+k+'": '+json.dumps(v,ensure_ascii=False,separators=(',',':')) for k,v in result.items())
+    (ROOT/'src/archives.json').write_text(json.dumps(archive_index,indent=2)+'\n')
     (ROOT/'src/areas.json').write_text('{\n'+text+'\n}\n')
     print(len(result),'地域',len({i['cityCode'] for i in result.values()}),'市区町村')
 

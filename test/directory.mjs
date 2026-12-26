@@ -53,5 +53,23 @@ try {
   assert.deepEqual(downloads,[]);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'shots/directory/tokyo.jpg',quality:94});
-  console.log('全国一覧で全リンクと外部通信がないことを確認');
+  await page.evaluate(()=>localStorage.setItem('minatobi.trips.v1',JSON.stringify(['13101','yokohama-city'])));
+  await page.reload();
+  await page.waitForSelector('#results .stamp');
+  await page.click('#unseen');
+  assert.equal(await page.locator('#results .destination').count(),22);
+  await page.setViewportSize({width:320,height:620});
+  await page.screenshot({path:'shots/directory/visited.jpg',quality:92});
+  await page.click('#resetCity');
+  await page.fill('#searchCity','横浜港');
+  assert.equal(await page.textContent('#results .stamp'),'✓ 1/3');
+  await page.click('#unseen');
+  assert.equal(await page.locator('#results .destination').count(),1);
+  await page.fill('#searchCity','おくたまえき');
+  assert.equal(await page.textContent('#results .destination b'),'奥多摩町');
+  await page.fill('#searchCity','府中駅');
+  assert.ok((await page.locator('#results .destination').count())>=2);
+  assert.deepEqual(downloads,[]);
+  assert.deepEqual(errors,[]);
+  console.log('全国一覧、全リンク、未遊覧の絞り込み、地図配信前の検索を確認');
 } finally {await browser.close();}

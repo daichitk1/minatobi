@@ -1,4 +1,6 @@
-import { atlas, chartFor, imagery } from './atlas.js';
+import { atlas } from './atlas.js';
+import { record, totalFlights } from './logbook.js';
+import { chartFor, imagery } from './routeMap.js';
 import { photos, light } from './photos.js';
 import { regional,current } from './destinations.js';
 import { PLANS, WEATHER, TIMES, phase } from './flight.js';
@@ -109,7 +111,8 @@ export function interfaceFor(app, quality) {
     b.innerHTML='<b></b><em></em><small></small>';
     b.querySelector('b').textContent=p.name;
     b.querySelector('em').textContent=duration(p.T.end);
-    b.querySelector('small').textContent=p.stops;
+    const sameSights=regional && current.points.map(point=>point[0]).join('と')===p.name;
+    b.querySelector('small').textContent=sameSights ? current.pref+'・'+current.title : p.stops;
     b.onclick=()=>app.select({plan:p.id});
     $('plans').append(b);
   }
@@ -240,7 +243,10 @@ export function interfaceFor(app, quality) {
     $('hint').style.opacity=1;$('toast').classList.remove('visible');
     $('cap').style.opacity=0; $('words').textContent='';
     chart(false); controls();reveal();
-    if (app.state==='done') $('again').focus({preventScroll:true});
+    if (app.state==='done') {
+      if(!app.manual) $('tripCount').textContent='遊覧済み　'+record(current,app.plan.id)+' / '+totalFlights+' 便';
+      $('again').focus({preventScroll:true});
+    }
     if (app.state==='title') $('go').focus({preventScroll:true});
   }
   function tick(t, cue) {

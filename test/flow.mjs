@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { PLANS } from '../src/flight.js';
 
 const cloud = process.env.SHOT_CLOUDFLARE === '1';
-if (cloud && (!real || process.env.SHOT_HTTP)) throw new Error('公開先の検査は REAL=1 で、SHOT_HTTP を外してください。');
+if (cloud && (!real || process.env.SHOT_HTTP || process.env.SHOT_ASSETS)) throw new Error('公開先の検査は REAL=1 で、SHOT_HTTP と SHOT_ASSETS を外してください。');
 const { browser, page, logs, entry } = await launch(1366, 768,
   cloud ? new URL('https://minatobi.cat-and-mountain.com/') : undefined);
 const shot = name => page.screenshot({ path: (process.env.SHOT_DIR || 'shots') + '/f_' + name + '.jpg', type: 'jpeg', quality:92 });
@@ -69,7 +69,7 @@ try{
     assert.equal(new URL(response.url()).origin, new URL(entry).origin);
     assert.equal(response.headers()['x-robots-tag'], 'noindex, nofollow');
     assert.equal(response.headers()['x-content-type-options'], 'nosniff');
-    const local = readFileSync(new URL('../dist/minatobi-heli-yokohama.html', import.meta.url));
+    const local = readFileSync(new URL('../dist/cloudflare/index.html', import.meta.url));
     const remote = await response.body();
     if (!remote.equals(local)) {
       // HTML を受け取るブラウザには、Cloudflare が末尾に計測タグを付ける場合がある。

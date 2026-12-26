@@ -1,5 +1,6 @@
 import areas from './areas.json' with {type:'json'};
 import highlights from './highlights.json' with {type:'json'};
+import places from './places.json' with {type:'json'};
 
 // 都市を切り替える時はページごと移動して ECEF 基準点と GPU キャッシュを作り直す。
 export const harbor = { key:'yokohama', name:'横浜', title:'横浜港', en:'YOKOHAMA',
@@ -12,7 +13,7 @@ for (const [code,a] of Object.entries(areas).sort(([a],[b])=>a.localeCompare(b))
   areasByCode.set(code, { ...a, code, title, key:key || code,
     name:name || (a.city.replace(/（テスト）/,'').replace(/[市町村]$/,'') || a.city),
     en:en || 'JAPAN', course:course || (a.ward || a.city.replace(/（テスト）/,''))+'上空',
-    points:feature ? [first,second] : [], neighbors });
+    points:feature ? [first,second] : places[code] || [], neighbors });
 }
 export const destinations = [harbor,...areasByCode.values()];
 export const featured = [harbor,...Object.keys(highlights).map(k=>areasByCode.get(k))];
@@ -31,7 +32,7 @@ export function nearby(d) {
 export function flightLink(d, choice={}) {
   const u = new URL(location.href);
   u.searchParams.set('city',d.key);
-  for(const param of ['plan','pref','guided']) u.searchParams.delete(param);
+  for(const param of ['plan','pref','guided','map']) u.searchParams.delete(param);
   for (const k of ['weather','time']) if (choice[k]) u.searchParams.set(k,choice[k]);
   return u.href;
 }

@@ -65,6 +65,16 @@ try{
   await page.waitForSelector('#end');
   assert.ok((await page.textContent('#endText')).includes(d.course));
   await snapshot('arrived');
+  assert.match(await page.textContent('#tripCount'),/1 \/ [0-9]+ 便/);
+  await page.click('#nextCity');
+  assert.ok(await page.isVisible('#atlas'));
+  assert.ok(await page.isVisible('#unseen'));
+  await page.fill('#searchCity',d.code);
+  assert.equal(await page.locator('#results .stamp').count(),1);
+  await page.click('#unseen');
+  assert.equal(await page.locator('.destination').count(),0);
+  await page.click('#resetCity');
+  await page.click('#dismiss');
   await page.click('#back');
   await page.click('#choose');
   await page.fill('#searchCity','大阪駅');

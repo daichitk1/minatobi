@@ -91,7 +91,9 @@ ${HAZE}
 ${COAST}
 bool isWater(vec2 p,float h){
   vec2 uv=vec2(p.x*uMaskXf.x+uMaskXf.y,p.y*uMaskXf.z+uMaskXf.w);
-  ${regional ? 'float coast=coastAt(p); return h<uSeaY+1.2 && (coast>.54 || (coast>.46 && h<uSeaY+.45));' : ''}
+  // 海岸の低い三角網が水面に突き出る場合は、標高タイルの汀線を優先する。
+  // 標高の大きな湖や山の欠測域を海面まで切り下げない。
+  ${regional ? 'float coast=coastAt(p); return coast>.54 ? h<uSeaY+9. : coast>.46 && h<uSeaY+.45;' : ''}
   if(uv.x>.002&&uv.x<.998&&uv.y>.002&&uv.y<.998) return texture2D(uMask,uv).r>.5;
   return h<uSeaY+.45;
 }

@@ -18,7 +18,7 @@ const ui=interfaceFor(app,'low');
 app.select({});
 document.getElementById('goLabel').textContent='搭乗する';
 document.getElementById('load').textContent='自動飛行・日本語ガイド付き';
-`,resolveDir:process.cwd()},write:false,bundle:true,format:'esm',loader:{'.png':'dataurl','.webp':'dataurl'}});
+`,resolveDir:process.cwd()},write:false,bundle:true,format:'esm',loader:{'.geojson':'text','.png':'dataurl','.webp':'dataurl'}});
 const html=readFileSync('index.html','utf8').replace('/*STYLE*/',()=>readFileSync('src/ui.css','utf8'))
   .replace('/*APP*/',()=>bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'));
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
@@ -36,7 +36,7 @@ try{
   await page.click('[data-weather=rain]');
   await page.click('#choose');
   await shot('all');
-  assert.ok((await page.textContent('#count')).includes('304'));
+  assert.ok((await page.textContent('#count')).includes('306'));
   await page.selectOption('#pref','東京都');
   assert.equal(await page.locator('.destination').count(),62);
   await page.click('#sights');
@@ -59,7 +59,7 @@ try{
   await page.click('#choose');
   await page.fill('#searchCity','カゾ');
   assert.equal(await page.textContent('.destination b'),'加須市');
-  for(const [q,name] of [['こいしかわこうらくえん','文京区'],['東京　池袋','豊島区'],['ＪＰ－０１１０１','札幌市中央区'],['ハカタク','福岡市博多区'],['おおさかしきたく','大阪市北区']]){
+  for(const [q,name] of [['こいしかわこうらくえん','文京区'],['東京　池袋','豊島区'],['ＪＰ－０１１０１','札幌市中央区'],['やすえき ていこう','香南市'],['ハカタク','福岡市博多区'],['おおさかしきたく','大阪市北区']]){
     await page.fill('#searchCity',q);
     assert.equal(await page.locator('.destination').count(),1,q);
     assert.equal(await page.textContent('.destination b'),name);
@@ -72,9 +72,17 @@ try{
   await page.keyboard.press('Escape');
   assert.ok(!(await page.isVisible('#atlas')));
   const problems=[];
-  const testCities=['tokyo','yokohama','sumida','11245','01103','13308','12347','shinjuku','27103','kamakura','minamisatsuma','nakano','hikari','korakuen'];
+  const testCities=['tokyo','yokohama','sumida','11245','01103','13308','12347','shinjuku','27103','kamakura','minamisatsuma','nakano','hikari','korakuen','22325','11324','01108','11107','shiba','tsukuba','omihachiman','aki','konan'];
   for (const city of testCities) {
     await page.goto(entry+'?city='+city);
+    if(city==='konan'){
+      assert.match(await page.textContent('#cred'),/© OpenStreetMap contributors/);
+      const data=page.locator('#cred a[download]');
+      await data.waitFor();
+      assert.ok((await data.getAttribute('href')).startsWith('blob:'));
+      const response=await data.evaluate(async a=>(await fetch(a.href)).text());
+      assert.equal(response,readFileSync('src/assets/konan.geojson','utf8'));
+    }
     for (const [width,height] of [[390,844],[320,620],[375,667],[844,390],[1366,768],[1080,640],[1280,720],[820,900],[1440,900],[768,1024]]){
       await page.setViewportSize({width,height});
       const layout=await page.evaluate(()=>{

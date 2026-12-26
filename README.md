@@ -4,14 +4,18 @@
 
 ## 街を選ぶ
 
-右上の「街を選ぶ」で、行き先を切り替えます。都道府県や「名所案内あり」で絞り込み、街や名所の名前、読み、地域コードで検索できます。試しに「スカイツリー」「東京 池袋」「はかたく」「かぞ」「01101」と入力してみてください。街を変えるとページを再読み込みし、時間帯と天気を引き継ぎます。
+右上の「街を選ぶ」で、行き先を切り替えます。「地図」で地方・都道府県・街とたどるか、都道府県や「名所めぐり」で絞り込み、街や名所の名前、読み、地域コードで検索できます。試しに「スカイツリー」「東京 池袋」「はかたく」「おくたまえき」「かぞ」「01101」と入力してみてください。街を変えるとページを再読み込みし、時間帯と天気を引き継ぎます。
 
-`npm run build:japan` で出力する `dist/minatobi-japan.html` は全国一覧から開きます。通常版は `?city=all` で全国一覧を開けます。街を選ぶまで 3D データの読み込みは始まりません。クエリがない場合は従来通り横浜港です。各地の周遊便は `?city=地域コード`、名所を訪ねる便は下記の短い名前でも開けます。
+着陸したら「次の街を選ぶ」で一覧に戻れます。「未遊覧のみ」を押すと、まだ乗り終えていない便がある街を探せます。遊覧記録は使ったブラウザのローカルストレージにだけ保存します。シークレットモードや端末の設定によっては、記録が残らない場合があります。
+
+`npm run build:japan` で出力する `dist/minatobi-japan.html` は全国一覧から開きます。通常版は `?city=all` で全国一覧を開けます。街を選ぶまで 3D データの読み込みは始まりません。クエリがない場合は従来通り横浜港です。各地の周遊便は `?city=地域コード`、「名所めぐり」の便は下記の短い名前でも開けます。
 
 | 行き先 | URL に付ける指定 | 見どころ |
 | --- | --- | --- |
-| 東京23区の一覧 | `?city=all&pref=13&guided=1` | 23区の名所案内便 |
-| 全国の名所案内 | `?city=all&guided=1` | 名所を紹介する便に絞り込み |
+| 全国地図 | `?city=all&map=1` | 地図と一覧を並べて選択 |
+| 東京全域 | `?city=all&map=1&pref=13` | 23区、多摩、伊豆諸島、小笠原の62地域 |
+| 東京23区の一覧 | `?city=all&pref=13&guided=1` | 23区の名所めぐり |
+| 全国の名所めぐり | `?city=all&guided=1` | 各地の名所を詳しく紹介する便に絞り込み |
 | 東京・丸の内 | `?city=tokyo&time=dusk` | 東京駅、皇居外苑 |
 | 東京・芝 | `?city=shiba` | 東京タワー、増上寺 |
 | 東京・押上 | `?city=sumida&time=morning` | 東京スカイツリー、浅草寺 |
@@ -24,12 +28,26 @@
 | 札幌 | `?city=sapporo&time=day` | 大通公園、札幌駅 |
 | 京都 | `?city=kyoto&time=morning` | 京都駅、東本願寺 |
 | 福岡 | `?city=fukuoka` | 博多駅、キャナルシティ |
-| 小笠原 | `?city=13421` | 父島の集落周辺 |
+| 高知・安芸 | `?city=aki` | 安芸駅、安芸川 |
+| 高知・香南 | `?city=konan&time=day` | 夜須駅、手結港 |
+| 小笠原 | `?city=13421` | 小笠原村役場、三日月山 |
 | 横浜港 | `?city=yokohama&plan=bridge` | 横浜ベイブリッジ |
 
-2026年12月26日に [PLATEAU VIEW のデータカタログ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets) から取得した公開の建築物モデル（3D Tiles）を対象にしています。45都道府県の304市区町村で、政令指定都市の区を分けると446地域です。カタログ上の多古町（テスト）も含みます。未収録の自治体や建物があり、整備年度や詳細度によって、写真の有無や建物の形、見える範囲が異なります。
+### 収録範囲
 
-446地域に各1便、横浜港に従来の3便があり、合計449便です。全国便は機長が市区町村名を読み上げ、政令指定都市では区名までお伝えします。地域ごとに半径、発着方向、高度を調整した左旋回の航路を飛びます。東京23区を含む69便では、機長が2か所ずつ名所を紹介し、その位置と標高に合わせて視点が動きます。収録した45都道府県には、いずれも名所案内のある便があります。残りの377便は地名と共通の機内案内を組み合わせています。
+2026年12月26日に[国土交通省のオープンデータ一覧](https://www.mlit.go.jp/plateau/open-data/)と [PLATEAU VIEW の建築物カタログ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets)を照合しました。両方の掲載情報を合わせて街を重複なく数えると、45都道府県の306市区町村です。東京都の特別区は区ごとに、政令指定都市は市ごとに数えます。政令指定都市の行政区を分けて遊覧先にすると448地域です。
+
+| 参照先 | 市区町村数 | 内訳 |
+| --- | ---: | --- |
+| 両方に掲載 | 301 | 東京都62区市町村を含む |
+| オープンデータ一覧のみ | 2 | 高知県安芸市、香南市 |
+| PLATEAU VIEW のみ | 3 | 大阪府守口市、門真市、愛媛県宇和島市 |
+
+一覧の「東京都23区」は個別の23区に含め、竹芝のサンプルと大阪・関西万博会場の特別モデルは別の自治体として数えていません。多古町（テスト）は含みます。山形県と福井県は今回確認した公開データに対象の街がありません。各市区町村のモデルは整備区域の一部に限られる場合があり、街によって建物の形や写真の有無、表示範囲が異なります。
+
+448地域に各1便（3分15秒〜4分30秒）、横浜港に従来の3便があり、合計451便です。全国便は機長が市区町村名を読み上げ、政令指定都市では区名までお伝えします。地域ごとに半径、発着方向、高度を調整した左旋回の航路を飛びます。機長が各便で2か所ずつ、延べ896地点を音声と字幕で案内し、その位置と標高に合わせて視点が動きます。
+
+東京23区を含む71便は、名所に合わせて書き起こした解説付きです。収録した45都道府県で少なくとも1便ずつ、「名所めぐり」から選べます。ほかの377便では駅や公園、川、史跡など、周囲の地形や街並みを眺める目印を紹介します。方角や距離を伝える場合は、目印どうしの位置から概算しています。
 
 発着場は架空の屋上です。全域の建物や実在の発着地・飛行制限を再現するものではありません。航空用途には使用できません。建築物データは整備当時のもので、自治体の区名もその時点の表記です。橋や史跡などは地表の写真のみで表現されることがあります。
 
@@ -80,8 +98,11 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 ## データと素材の出典
 
 - 建物・橋・航空写真は[国土交通省 PLATEAU](https://www.mlit.go.jp/plateau/)のデータを加工して作成しています。地形は PLATEAU Terrain を使用しています。
+- 446地域は PLATEAU VIEW の建築物（3D Tiles）を使用します。[安芸市](https://www.geospatial.jp/ckan/dataset/plateau-39203-aki-shi-2025)は、2025年度の国土交通省の配布 ZIP 内にある建築物の 3D Tiles を展開します。通常は建物に必要な約7 MBを範囲指定で取得します。
+- [香南市](https://www.geospatial.jp/ckan/dataset/plateau-39211-konan-shi-2025)は、OpenStreetMap に取り込まれた PLATEAU 由来の建物のうち、夜須町周辺の4,825棟を使います。建物の外形と登録された高さから立体化し、壁と屋根の色は演出しています。建物データは [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) を加工したもので、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で配布します。[GeoJSON](src/assets/konan.geojson) は香南市の遊覧画面下部「建物データ」からも保存できます。手結港の案内は[高知県観光情報](https://kochi-tabi.jp/search_spot_event.html?id=16219)を参考にしました。
 - 一部の周遊便の中心は国土交通省の[国土数値情報「市町村役場等及び公的集会施設データ」](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html)（2022年）を加工して決めています。
-- 広域写真、水面の形、航路図、カメラの目標高度には[国土地理院のシームレス空中写真・標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工して使用しています。名所の選定・位置の確認に[地理院地図Vector](https://maps.gsi.go.jp/vector/)を参照しました。待機画面もこれらの地理データを使って描画しています。
+- 全国案内の地図は国土交通省の[国土数値情報「行政区域データ」](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)（2025年1月1日）の都道府県別 GeoJSON を簡略化しました。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。原典の承認表記は「測量法に基づく国土地理院長承認（複製）R 6JHf 503」です。
+- 広域写真、水面の形、航路図、カメラの目標高度には[国土地理院のシームレス空中写真・標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工して使用しています。案内地点には国土地理院の[地理院地図Vector](https://maps.gsi.go.jp/vector/)（experimental_bvmap）の地名、位置、読みを加工・修正して使用しています。待機画面もこれらの地理データを使って描画しています。
 - 架空の機長には MakeHuman / MPFB の CC0 素材を加工して使用し、日本語の案内は Kokoro-82M で合成しています。
 
 地形の承認表記、素材の入手先、ライブラリのライセンスは [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) にまとめています。
@@ -96,14 +117,18 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 - `weather` は `clear`、`cloudy`、`rain`
 - `q` は `low`、`medium`、`high`
 
-`npm test` は横浜の3コースを毎秒30点、全国446コースを毎秒10点で検査し、全時間帯・天気で台詞の時刻、字幕、音声素材を照合します。また、名所案内中の視線を0.25秒ごとに確認します。遮蔽物や実景の描画は別途ブラウザで確認します。次は Linux の Chromium を使う例です。通常の GPU 環境では `SHOT_LLVMPIPE` は不要です。
+`npm test` は横浜の3コースを毎秒30点、全国448コースを毎秒10点で検査し、全時間帯・天気で台詞の時刻、字幕、音声素材を照合します。また、各地域の案内中の視線を0.25秒ごとに確認します。遮蔽物や実景の描画は別途ブラウザで確認します。次は Linux の Chromium を使う例です。通常の GPU 環境では `SHOT_LLVMPIPE` は不要です。
 
 ```sh
 export CHROME_PATH=/usr/bin/chromium SHOT_HTTP=1
-npm run build:japan
+node build.mjs --japan --cloudflare
 npm run test:atlas
 npm run test:directory
+npm run test:map
+npm run test:site
 npm run test:board -- tokyo
+SHOT_ASSETS=1 npm run test:board -- 34203
+SHOT_CITY=tokyo npm run test:live
 REAL=1 node test/shot.mjs title,70 low "&city=sumida&time=morning" 1280x720
 npm run shot:real
 npm run flow:real
@@ -111,27 +136,56 @@ npm run test:live -- city park bridge
 REAL=1 node test/shot.mjs title,75,100,200 medium "&plan=bridge&time=day&weather=clear" 1440x810
 ```
 
-`SHOT_HTTP=1` は HTML 本体だけを Playwright のローカル応答で渡します。全国便はカタログにある直接 URL を使うため地図は3配信元、横浜港は4配信元から取得します。`SHOT_DIR` で保存先を変更できます。ソフトウェア描画時は `SHOT_LLVMPIPE=1` で Mesa を選べます。テストのうち `flow:real` はボタン操作の合間に時計を進め、`test:live` は指定した全便を通常の時間で再生します。`REAL=1` のない従来の `shot` と `flow` は仮データ専用です。実景の確認には使いません。
+`SHOT_HTTP=1` は HTML 本体だけを Playwright のローカル応答で渡します。`SHOT_ASSETS=1` では分割した静的サイト版を同様に検査します。`test:map` は4種類の画面で地図の全選択肢をたどります。`test:site` は全便の音声ファイル、初期読み込みの範囲、WebGL や通信が使えないときの表示を確認します。全国便は通常3配信元、香南市は2配信元、横浜港は4配信元から地図を取得します。`SHOT_DIR` で保存先を変更できます。ソフトウェア描画時は `SHOT_LLVMPIPE=1` で Mesa を選べます。テストのうち `flow:real` はボタン操作の合間に時計を進め、`test:live` は指定した全便を通常の時間で再生します。`REAL=1` のない従来の `shot` と `flow` は仮データ専用です。実景の確認には使いません。
 
 ## 公開地域の追加と検証
 
-通常のビルドにカタログの再取得は不要です。更新時は Python 3.11 以降、NumPy、Pillow、PROJ の EGM96 グリッドを用意します。グリッドが別の場所にある場合は `--geoid /path/to/egm96_15.gtx` を付けます。更新ごとに新しいキャッシュディレクトリを指定してください。
+通常のビルドにカタログの再取得は不要です。更新時は Python 3.11 以降、NumPy、Pillow、PROJ の EGM96 グリッドを用意します。グリッドが別の場所にある場合は `--geoid /path/to/egm96_15.gtx` を付けます。`python3 scripts/catalog.py --check` は国土交通省のオープンデータ一覧と PLATEAU VIEW の建築物・CityGML のカタログを取得し、未収録の街、配信が終わった街、未対応の形式、選択中の建物の変更を報告します。差分があれば終了コード 1 を返し、収録データを書き換えません。`--cache` を付けると保存済みの目録があれば再利用するため、更新ごとに新しいディレクトリを指定してください。
 
 ```sh
 python3 scripts/catalog.py --cache shots/catalog-YYYYMMDD
+python3 scripts/scenery.py --cache shots/catalog-YYYYMMDD
 python3 scripts/check_tiles.py --cache shots/catalog-YYYYMMDD
+python3 scripts/check_tiles.py --cache shots/catalog-YYYYMMDD --supplementary
+# 読み・案内地点・音声を更新した後に検査
+FLIGHT_SAMPLES=1 npm test
+python3 scripts/check_terrain.py --cache shots/catalog-YYYYMMDD
+# 建物の形状まで詳細検査する場合は DracoPy 2.2.0 も必要
+python3 scripts/check_buildings.py --cache shots/catalog-YYYYMMDD
+python3 scripts/routes_csv.py --output shots/routes.csv
 ```
 
+配布のみの街は [scripts/alternate.py](scripts/alternate.py) に登録しています。PLATEAU VIEW に追加された場合は、再生成時にそちらを優先します。香南市の建物の更新時だけ `python3 scripts/konan.py` で Overpass API を1回呼び出し、`source` に PLATEAU の香南市の建物 ID が付いた閉じた外形を抽出します。保存済みの応答には `--input /path/to/overpass.json` を使えます。ユーザーの閲覧時に Overpass API への問い合わせは発生しません。
+
 1. `catalog.py` は建築物の末端タイルが集中する領域を探し、役所の位置が分かる街ではその周辺を優先します。地理院標高タイルと建物の範囲を使って航路を作ります。島や山間部の指定点は `CENTERS`、名所は `src/highlights.json` にあります。名所の形式は URL 名、表示名、英字名、便名、中心経度・緯度、2地点の [名称、経度、緯度、目標高さ]、追加の周辺地域コードです。結果は `src/areas.json` です。
-2. `check_tiles.py` は各地域で中心に近い1ファイルの形式とサイズを部分取得し、`shots/verification.csv` に書きます。これは配信の疎通確認です。映像・航路は地域ごとにブラウザでも確認します。
-3. 自治体が増えたら `src/readings.json` に読みを追加し、下記の `--cities` で音声を作ります。政令指定都市の区名は `src/wardReadings.json`、名所の検索語は `src/sightReadings.json` に入れます。名所の個別解説は英字名と、それに `_return` を付けた2つのキーで `scripts/lines.json` に追加し、両方の音声を生成します。初めて収録する都道府県には、最低1つ名所案内のある便を設定すると、現在のカバレッジを保てます。
-4. `npm test`、ビルド、上記のブラウザ検査を実行します。名所の写真を更新するときは `SAVE_COVER=shots/city.webp` を付けて `REAL=1 node test/shot.mjs title` を実行し、描画内容を確認してから `src/assets` と `src/photos.js` を更新します。
+2. `scenery.py` は周遊経路から見える隣接地域の建物や橋梁のデータを `src/scenery.json` にまとめます。`check_tiles.py` は各地域の中心に近い1ファイルを部分取得し、形式やサイズを `shots/verification.csv` に書きます。香南市は同梱した建物の出典・外形・高さと中心からの距離を検査します。`--supplementary` は軽量表示や周辺の建物、橋梁が対象です。これは配信の疎通確認です。
+3. 自治体が増えたら `src/readings.json` に読みを追加し、下記の `--cities` で音声を作ります。政令指定都市の区名は `src/wardReadings.json` に入れます。通常の周遊便には `src/places.json` に2地点を [名称、経度、緯度、地表からの高さ、ひらがな、種別] で登録します。`scripts/streets.py` が地名、方角、距離を使って案内を生成します。位置や読みは地理院地図などで確認し、`--streets` で音声を作成してください。
+4. 「名所めぐり」にする場合は `places.json` と重複させず、`highlights.json` に登録します。検索用の読みは `src/sightReadings.json`、個別解説の台本は英字名とそれに `_return` を付けた2つのキーで `scripts/lines.json` に追加します。初めて収録する都道府県には少なくとも1つ、名所めぐりの便を設定してください。
+5. 案内地点を確定したら `catalog.py` と `scenery.py` を再実行します。`FLIGHT_SAMPLES=1` で各便の経路を保存し、`check_terrain.py` で発着場、機体と地表との間隔、案内地点への見通しを検査します。建物や樹木による視線の遮蔽は対象外です。別途 `check_buildings.py` は0.5秒ごとの機体の位置に対して建物・橋の末端タイルの範囲を調べます。水平方向に21 m、垂直方向に10 mの余裕を取ってタイルに近づく場合は、該当する b3dm を取得して棟ごとに再検査します。現在の詳細検査は座標の変換に CESIUM_RTC を使用する単一メッシュの Draco データに対応し、それ以外の形式で詳細検査が必要な場合は停止します。`routes_csv.py` は配信の検査結果と便の情報を一覧にします。配信先が決まっていれば `--base https://example.com/` で URL を指定できます。
+6. ビルドとブラウザ検査で実際の見え方を確認します。待機画面の写真を更新するときは `SAVE_COVER=shots/city.webp` を付けて `REAL=1 node test/shot.mjs title` を実行し、描画内容を確認してから `src/assets` と `src/photos.js` を更新します。
+
+全国地図の輪郭を更新する場合は、GDAL の Python バインディングを用意し、上記の国土数値情報から取得したデータを `python3 scripts/japan.py /path/to/N03-20250101_prefecture.geojson` で変換します。通常のビルドには不要です。
 
 ## 静的サイト用のビルド
 
-`npm run build:cloudflare` で `dist/cloudflare` に単体版と同じ内容の `index.html` とレスポンスヘッダー用の `_headers` を出力します。リポジトリ直下の `index.html` はビルド用のひな型です。別の環境で配信する場合は、配信先とドメインを自分の環境に合わせてください。
+`npm run build:cloudflare` で `dist/cloudflare` に `index.html`、レスポンスヘッダー用の `_headers` と、分割した画像・スクリプト・音声を出力します。ファイルはディレクトリごと配信します。一覧では3Dエンジンを読まず、街を選ぶとその便の音声と共通部分を取得します。配信後は `?city=all` で全国の一覧、指定なしで横浜港が開きます。ローカルで1ファイルとして使う場合は `npm run build:japan` を実行します。リポジトリ直下の `index.html` はビルド用のひな型です。
 
 ## 動画
+
+### 全国版の試乗映像
+
+FFmpeg（libx264、AAC、libass）、Noto Serif CJK JP、Noto Sans CJK JP と Chromium を用意します。下記のコマンドでは東京・押上、札幌、岐阜、東京・丸の内、大阪の実際の遊覧画面を 1280×720、24 fps で撮影します。合成音声と機内の効果音もブラウザ版と同じものを使用します。各区間と出発時刻は [test/japan-film.mjs](test/japan-film.mjs) にあります。
+
+```sh
+npm run build
+export CHROME_PATH=/usr/bin/chromium SHOT_HTTP=1 REAL=1
+node test/japan-film.mjs shots/japan-film
+python3 test/movie-check.py shots/japan-film/reel shots/japan-film/minatobi-japan.mp4
+```
+
+出力は45秒の `shots/japan-film/minatobi-japan.mp4` です。ほかの街で全行程を収録する場合は下記の `node test/movie.mjs` の行に `SHOT_CITY=sumida` のように英字名か5桁の地域コードを付け、プランは `city` を指定します。音声・動画の書き出し時は収録先の設定を引き継ぎます。
+
+### 横浜港の全行程とダイジェスト
 
 FFmpeg（libx264、AAC、libass）、Noto Serif CJK JP、Noto Sans CJK JP のある環境で実行します。収録は標準画質の実景を 1920×1080、30 fps で1枚ずつ描画します。毎秒のタイル状況を記録し、初回に保存した `flight.html` と同じ設定なら中断箇所から再開します。新しいビルドには別のフォルダを指定します。みなとみらい便は PNG が4,500枚になるため、作業用に25 GB以上の空き容量を推奨します。
 
@@ -176,8 +230,9 @@ python3 test/movie-check.py shots/movie/reel shots/highlights.mp4
 python3 -m pip install "misaki[ja]==0.9.4" onnxruntime soundfile numpy
 python3 scripts/voice.py /path/to/model lift
 python3 scripts/voice.py /path/to/model --cities
+python3 scripts/voice.py /path/to/model --streets
 npm test
 npm run build
 ```
 
-キーを省くと全台詞を生成します。声は合成音声、機長は架空の3D人物です。地理データ、顔の素材、各ライブラリの出典とライセンスは [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) とビルド済み HTML に収録しています。
+キーを省くと選択した種類の全台詞を生成します。声は合成音声、機長は架空の3D人物です。地理データ、顔の素材、各ライブラリの出典とライセンスは [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) とビルド済み HTML に収録しています。

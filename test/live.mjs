@@ -1,22 +1,30 @@
 // 操作や時計の書き換えなしで 1 便以上を通常再生し、各段階の実時刻を記録する。
 import assert from 'node:assert/strict';
 import { launch,real } from './browser.mjs';
-import { PLANS } from '../src/flight.js';
+import { findCity } from '../src/destinations.js';
 
 if (!real) throw new Error('実データを使うため REAL=1 が必要です');
 const ids=process.argv.length>2?process.argv.slice(2):['city'];
+const city=findCity(process.env.SHOT_CITY || 'yokohama');
+if (process.env.SHOT_CITY && !city.code && process.env.SHOT_CITY!=='yokohama') throw new Error('不明な地域です');
+if (city.code) assert.deepEqual(ids,['city']);
 const {browser,page,entry,logs}=await launch(1184,666);
 const shot=name=>page.screenshot({path:(process.env.SHOT_DIR || 'shots')+'/'+name+'.jpg',type:'jpeg',quality:91});
 try {
-  await page.goto(entry+'?q=low&pr=.35');
+  await page.goto(entry+'?city='+city.key+'&q=low&pr=.35');
   for (const id of ids) {
-    const plan=PLANS[id];
     const [time, weather] = {city:['dusk','clear'],park:['day','rain'],bridge:['morning','cloudy']}[id];
     for(const [attr,value] of Object.entries({plan:id,time,weather})) {
       await page.locator('[data-'+attr+'="'+value+'"]').click();
     }
-    await page.waitForFunction(()=>window.__heli.ready || window.__heli.state==='fail',null,{timeout:600000});
+    await page.waitForFunction(()=>window.__heli?.ready || window.__heli?.state==='fail',null,{timeout:600000});
     assert.equal(await page.evaluate(()=>window.__heli.state),'title');
+    const plan=await page.evaluate(()=>{
+      const {id,areaCode,alt,T}=window.__heli.plan;
+      return {id,areaCode,alt,T};
+    });
+    assert.equal(plan.id,id);
+    assert.equal(plan.areaCode,city.code);
     await page.evaluate(() => {
       const a=window.__heli;
       const stats=window.stats={frames:0, previous:0, maxGap:0, top:0, start:null, end:null, phases:{}, spoken:[], started:null};
@@ -54,7 +62,8 @@ try {
     assert.ok(Math.abs(stats.top-plan.alt)<3);
     assert.ok(Math.hypot(...stats.start.map((v,i)=>v-stats.end[i]))<.02);
     assert.ok(Math.abs(stats.elapsed-plan.T.end)<Math.max(3,2*stats.maxGap));
-    await shot('live-'+id);
+    if(city.code) assert.ok([city.key,city.key+'_return','city'+city.code].every(key=>stats.spoken.includes(key)));
+    await shot('live-'+(city.code ? city.key : id));
     await page.waitForTimeout(1800);
     assert.deepEqual(await page.evaluate(()=>[window.__heli.state,window.__heli.t]),['done',plan.T.end]);
     assert.deepEqual(stats.spoken,stats.expected);

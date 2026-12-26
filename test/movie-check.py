@@ -92,7 +92,11 @@ def check_sound(video, meta, folder):
     rate = 16000
     sos = signal.butter(3, [300, 4300], 'bandpass', fs=rate, output='sos')
     speech = signal.sosfilt(sos, signal.resample_poly(stereo.mean(axis=1), 1, 3))
-    lines = json.loads((Path(__file__).resolve().parents[1] / 'src/assets/guide.json').read_text())
+    assets = Path(__file__).resolve().parents[1] / 'src/assets'
+    lines = json.loads((assets / 'guide.json').read_text())
+    if meta.get('route') or meta.get('japan'):
+        for source in ['cities.json','streets.json']:
+            lines.update(json.loads((assets / source).read_text()))
     samples = {v['text']: (key, v['mp3']) for key, v in lines.items()}
     subs = (folder / 'movie.ass').read_text()
     captions = re.findall(r'^Dialogue: 4,([0-9:.]+),[^,]+,Cap,.*?機長「(.+?)」', subs, re.M)

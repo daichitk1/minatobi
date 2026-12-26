@@ -1,80 +1,127 @@
 import assert from 'node:assert/strict';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
-import { readFileSync } from 'node:fs';
-import { guideFor } from '../src/guide.js';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Euler, Quaternion, Vector3 } from 'three';
 
 if (isMainThread) {
   const { areasByCode, destinations, featured, findCity, harbor } = await import('../src/destinations.js');
+  const { PLANS, WEATHER, TIMES }=await import('../src/flight.js');
+  const { guideFor }=await import('../src/guide.js');
+  const { default: bank }=await import('../src/voiceBank.js');
+  const data=path=>JSON.parse(readFileSync(new URL('../'+path+'.json',import.meta.url)));
+  const readings=data('src/readings'), wardReadings=data('src/wardReadings');
+  const sightReadings=data('src/sightReadings'), places=data('src/places');
+  const written=data('scripts/lines');
+  const areas=[...areasByCode.values()];
+  const cities=new Set(areas.map(d=>d.cityCode));
   assert.equal(new Set(destinations.map(d=>d.key)).size,destinations.length);
   assert.equal(findCity('constructor'),harbor);
   assert.equal(findCity('tokyo').code,'13101');
-  assert.equal([...areasByCode.values()].filter(d=>d.pref==='東京都' && /^131/.test(d.code)).length,23);
-  const cues=new Set(), remaining=[...areasByCode.keys()];
-  const cities=new Set([...areasByCode.values()].map(d=>d.cityCode));
-  const all=JSON.parse(readFileSync(new URL('../scripts/lines.json',import.meta.url)));
-  const voices=JSON.parse(readFileSync(new URL('../src/assets/cities.json',import.meta.url)));
-  const readings=JSON.parse(readFileSync(new URL('../src/readings.json',import.meta.url)));
-  const wardReadings=JSON.parse(readFileSync(new URL('../src/wardReadings.json',import.meta.url)));
-  const sightReadings=JSON.parse(readFileSync(new URL('../src/sightReadings.json',import.meta.url)));
-  const areas=[...areasByCode.values()];
+  assert.equal(areas.filter(d=>d.pref==='東京都' && /^131/.test(d.code)).length,23);
   assert.deepEqual(new Set(Object.keys(wardReadings)),new Set(areas.map(d=>d.ward).filter(Boolean)));
   assert.deepEqual(new Set(Object.keys(sightReadings)),new Set(featured.map(d=>d.key)));
   assert.equal(featured.filter(d=>d.code?.startsWith('131')).length,23);
   assert.deepEqual(new Set(featured.filter(d=>d!==harbor).map(d=>d.pref)),new Set(areas.map(d=>d.pref)));
   assert.deepEqual(Object.keys(readings).sort(),[...cities].sort());
-  assert.deepEqual(Object.keys(voices).sort(),areas.map(d=>'city'+d.code).sort());
-  for (const [key,v] of Object.entries(voices)) {
-    assert.ok(Math.abs(Buffer.from(v.mouth,'base64').length/30 - v.seconds)<.034);
+  assert.deepEqual(Object.keys(places).sort(),areas.filter(d=>!featured.includes(d)).map(d=>d.code).sort());
+  for(const [key,v] of Object.entries(bank)){
+    if(written[key])assert.equal(v.text,written[key].text,key);
+    assert.ok(Math.abs(Buffer.from(v.mouth,'base64').length/30-v.seconds)<.034,key);
     assert.equal(Buffer.from(v.mouth,'base64').length,Buffer.from(v.rounding,'base64').length);
     const bytes=Buffer.from(v.mp3,'base64');
-    const rate=areasByCode.get(key.slice(4)).ward ? 5000 : 6000;
-    assert.ok(bytes.length>=v.seconds*rate && bytes.length<v.seconds*rate+1200,key);
+    if(!written[key]){
+      const rate=key.startsWith('city') && !areasByCode.get(key.slice(4)).ward?6000:5000;
+      assert.ok(bytes.length>=v.seconds*rate && bytes.length<v.seconds*rate+1200,key);
+    }
     assert.equal(bytes.toString('ascii',0,3),'ID3');
   }
-  // 実行時と同様、都市ごとにモジュールの状態を独立させる。
+  const cues=new Set(), remaining=[...areasByCode.keys()], paths={};
+  function narration(code,p){
+    const d=areasByCode.get(code);
+    const local=new Set();
+    for(const k in TIMES)for(const w in WEATHER){
+      let end=0;
+      for(const cue of guideFor(p,k,w)){
+        assert.ok(cue.start>end && cue.end>cue.start && cue.end<=p.T.end,code+' '+cue.key);
+        if(cue.key==='city'+d.code){
+          assert.equal(cue.text,d.title.replace('（テスト）','')+'の上空です。');
+        }else assert.ok(!/横浜|みなとみらい|ベイブリッジ/.test(cue.text),cue.key);
+        if(cue.key===d.key || cue.key===d.key+'_return'){
+          assert.ok(cue.end-cue.start<11,code+' '+cue.key);
+          if(places[code])assert.ok(cue.text.includes(d.points[Number(cue.key.endsWith('_return'))][0]),code);
+        }
+        end=cue.end;
+        local.add(cue.key);
+      }
+    }
+    for(const key of ['city'+code,d.key,d.key+'_return'])assert.ok(local.has(key),key);
+    for(const k of local)cues.add(k);
+    // 新規都市の名所が未設定の場合に使う共通案内も検査する。
+    for(const c of guideFor({...p,targets:[]},'day','clear'))cues.add(c.key);
+  }
+  // 参照点が異なる都市ごとに飛行環境を初期化する。音声は親プロセスで1回だけ読む。
   async function check() {
     while(remaining.length){
       const code=remaining.shift();
       const worker=new Worker(new URL(import.meta.url),{workerData:code});
-      const used=await new Promise((resolve,reject)=>{
+      const {plan,samples}=await new Promise((resolve,reject)=>{
         worker.on('message',resolve);
         worker.on('error',err=>reject(new Error(code+' '+err.stack)));
         worker.on('exit',status=>{if(status)reject(new Error(code+' '+status));});
       });
-      for(const key of used)cues.add(key);
+      narration(code,plan);
+      if(samples)paths[code]=samples;
     }
   }
   await Promise.all([check(),check(),check()]);
-  for (const f of featured) if (f!==harbor) {
-    assert.ok(cues.has(f.key) && cues.has(f.key+'_return'),f.key);
-  }
-  const { PLANS, WEATHER, TIMES }=await import('../src/flight.js');
   for(const p of Object.values(PLANS))for(const time in TIMES)for(const w in WEATHER)
-    for(const c of guideFor(p,time,w)) cues.add(c.key);
-  assert.deepEqual([...cues].sort(),Object.keys({...all,...voices}).sort());
-  console.log(cities.size+'市区町村、'+areasByCode.size+'地域、'+(featured.length-1)*2+'地点の視線、'+cues.size+'種類の台詞を確認');
+    for(const c of guideFor(p,time,w))cues.add(c.key);
+  assert.deepEqual([...cues].sort(),Object.keys(bank).sort());
+  if(process.env.FLIGHT_SAMPLES){
+    mkdirSync('shots',{recursive:true});
+    writeFileSync('shots/flight-paths.json',JSON.stringify(paths));
+  }
+  console.log(cities.size+'市区町村、'+areasByCode.size+'地域、'+areas.length*2+'地点の視線、'+cues.size+'種類の台詞を確認');
 } else {
   globalThis.location={search:'?city='+workerData};
   const { current:d, findCity, nearby }=await import('../src/destinations.js');
-  const { PLANS, WEATHER, TIMES, pose, makePose, gaze, PARKED_ALT }=await import('../src/flight.js');
+  const { PLANS, pose, makePose, gaze, PARKED_ALT }=await import('../src/flight.js');
   const { BUILDINGS, SEA_Y }=await import('../src/config.js');
   const p=PLANS.city;
   assert.equal(d.code,workerData);
   assert.equal(findCity(d.key),d);
   assert.ok(nearby(d).every(x=>x!==d));
   assert.equal(BUILDINGS[0].id,d.code);
-  for(const b of BUILDINGS)for(const url of [b.url,b.simple].filter(Boolean))
-    assert.match(url,/^https:\/\/assets\.cms\.plateau\.reearth\.io\/assets\/.+\/tileset\.json$/);
+  assert.equal(BUILDINGS.length,new Set(BUILDINGS.map(b=>b.id)).size);
+  assert.ok(BUILDINGS[0].need && BUILDINGS.slice(1).every(b=>!b.need));
+  for(const b of BUILDINGS)for(const url of [b.url,b.simple].filter(Boolean)){
+    if(b.source==='archive')assert.match(url,/^https:\/\/assets\.cms\.plateau\.reearth\.io\/assets\/.+_op\.zip$/);
+    else if(b.source==='osm')assert.equal(url,'https://www.openstreetmap.org/');
+    else assert.match(url,/^https:\/\/assets\.cms\.plateau\.reearth\.io\/assets\/.+\/tileset\.json$/);
+  }
   assert.ok(d.lat>23 && d.lat<46 && d.lon>122 && d.lon<155 && d.sea>10 && d.sea<70);
   assert.ok(p.length>5000 && p.length<8700 && p.speed<50 && p.alt>PARKED_ALT);
-  assert.equal(p.targets.length,d.points.length);
+  assert.equal(p.targets.length,2);
+  assert.equal(new Set(p.targets.map(t=>t.label)).size,2);
+  const {chartFor}=await import('../src/routeMap.js');
+  const {bounds,labels}=chartFor(p), boxes=[], unit=bounds[2]/410;
+  for(const [x,z,label,dx,dz] of labels){
+    const u=x/unit+dx,v=z/unit+dz-4,r=label.length*6+2;
+    assert.ok(Math.abs(u)+r<=204 && Math.abs(v)<=118,label);
+    assert.ok(!boxes.some(([a,b,w])=>Math.abs(a-u)<r+w && Math.abs(b-v)<17),label);
+    boxes.push([u,v,r]);
+  }
+  const samples=process.env.FLIGHT_SAMPLES ? {route:[],goals:[]} : null;
   // 旋回中の機体と視線の両方を反映して、名所が案内中に窓の中央付近にくるか検査する。
   for(const [i,target] of p.targets.entries()){
     const start=i===0?67:p.T.end*.68;
+    const frames=[];
+    if(samples)samples.goals.push({...target,frames});
     assert.ok(Math.hypot(target.x,target.z)<d.radius);
-    for(let t=start;t<=start+11;t+=.25){
+    for(let dt=0;dt<=11;dt+=.25){
+      const t=start+dt;
       const heli=pose(t,makePose(),p);
+      if(samples && Number.isInteger(dt))frames.push([heli.pos.x,heli.pos.z,heli.alt]);
       const [yaw,pitch]=gaze(t,p);
       const rotation=heli.quat.multiply(new Quaternion().setFromEuler(new Euler(pitch,-yaw,0,'YXZ')));
       const v=new Vector3(target.x,SEA_Y+target.h,target.z).sub(heli.pos).applyQuaternion(rotation.invert()).normalize();
@@ -89,6 +136,7 @@ if (isMainThread) {
   for(let i=1;i<=p.T.end*10;i++){
     const t=i/10;
     pose(t,b,p);
+    if(samples && i%5===0)samples.route.push([b.pos.x,b.pos.z,b.alt]);
     const g=gaze(t,p);
     assert.ok(Number.isFinite(b.alt) && b.alt>=PARKED_ALT-1e-5 && b.alt<p.alt+2);
     assert.ok(b.progress>=a.progress && b.progress<=1);
@@ -99,18 +147,6 @@ if (isMainThread) {
   }
   assert.ok(p.route[0].distanceTo(p.route.at(-1))<.001);
   assert.equal(a.progress,1);
-  const cues=new Set();
-  for(const k in TIMES)for(const w in WEATHER){
-    let end=0;
-    for(const cue of guideFor(p,k,w)){
-      assert.ok(cue.start>end && cue.end>cue.start && cue.end<=p.T.end, cue.key);
-      if(cue.key==='city'+d.code)
-        assert.equal(cue.text,d.title.replace('（テスト）','')+'の上空です。');
-      else assert.ok(!/横浜|みなとみらい|ベイブリッジ/.test(cue.text));
-      end=cue.end;
-      cues.add(cue.key);
-    }
-  }
-  assert.ok(cues.has('city'+d.code));
-  parentPort.postMessage([...cues]);
+  const {id,T,region,areaCode,targets}=p;
+  parentPort.postMessage({plan:{id,T,region,areaCode,targets},samples});
 }

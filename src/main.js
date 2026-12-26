@@ -24,7 +24,16 @@ const app = window.__heli = { t: -1, state: 'title', ready: false, paused:false,
 
 // ---- 画質 ----
 let store = {}; try { store = JSON.parse(localStorage.getItem('heli') || '{}'); } catch { /* 保存できない環境 */ }
-const guess = () => { try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'), r = c.getParameter(e.UNMASKED_RENDERER_WEBGL); return /swiftshader|llvmpipe|intel|mali|adreno/i.test(r) ? 'low' : 'medium'; } catch { return 'low'; } };
+function guess() {
+  // 小さい端末は画面の密度に対して GPU のメモリが少ない。明示した画質を優先する。
+  if (matchMedia('(pointer: coarse)').matches || navigator.deviceMemory<=4) return 'low';
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const card = gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+    return /swiftshader|llvmpipe|intel|mali|adreno/i.test(card) ? 'low' : 'medium';
+  } catch { return 'low'; }
+}
 const requestedQuality = q$.get('q') || store?.q;
 const qName = Object.hasOwn(QUALITY, requestedQuality) ? requestedQuality : guess();
 const Q = QUALITY[qName];
@@ -106,10 +115,11 @@ const cabPass = new CabinPass(); composer.addPass(cabPass); composer.addPass(new
 
 // ---- 地図データ ----
 const gmat = groundMaterial(shared); let blds = 0; const failed = new Set();
-const tiles = createTiles({ quality: Q, renderer, buildings, groundMat: gmat, onMeta: (_, n) => { blds += n; }, onError: (id, e, need) => { failed.add(id); console.warn('読み込み失敗', id, e); if (need) fail('PLATEAUの配信サーバーに接続できませんでした。', 'ファイルをPCに保存し、Chrome か Edge で直接開いてください。会社や学校の回線では接続が止められていることがあります。'); } });
+const waterMask = loadWaterMask();
+const tiles = createTiles({ waterMask, quality: Q, renderer, buildings, groundMat: gmat, onMeta: (_, n) => { blds += n; }, onError: (id, e, need) => { failed.add(id); console.warn('読み込み失敗', id, e); if (need) fail('PLATEAUの配信サーバーに接続できませんでした。', 'ファイルをPCに保存し、Chrome か Edge で直接開いてください。会社や学校の回線では接続が止められていることがあります。'); } });
 for (const s of tiles.sets) world.add(s.t.group);
 let mask = null;
-loadWaterMask().then(m => {
+waterMask.then(m => {
   if (!m.ok && !regional) return fail('国土地理院の標高データを取得できませんでした。','回線を確認して、もう一度お試しください。');
   if (m.far) {
     Uni.uFarMask.value=m.far.texture;

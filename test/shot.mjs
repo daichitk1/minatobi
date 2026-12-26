@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { areasByCode } from '../src/destinations.js';
 import { launch, real } from './browser.mjs';
 const [, , times = '94', q = 'low', extra = '', size = '1280x720'] = process.argv; const [w, h] = size.split('x').map(Number);
 const { browser: b, page: p, logs, entry } = await launch(w, h);
@@ -11,7 +12,7 @@ if (real) {
   session.on('Network.responseReceived', ({ requestId, response }) => {
     if (!response.url.startsWith('https:')) return;
     const host = new URL(response.url).host;
-    if (response.status === 200) hosts.set(host, (hosts.get(host) || 0) + 1);
+    if (response.status === 200 || response.status === 206) hosts.set(host, (hosts.get(host) || 0) + 1);
     else if (response.status >= 400) logs.push('HTTP ' + response.status + ' ' + response.url);
     requests.add(requestId);
   });
@@ -98,11 +99,12 @@ for (const t of times.split(',')) {
   }
   await p.screenshot({ path: `${process.env.SHOT_DIR || "shots"}/${t}.jpg`, type: 'jpeg', quality: 95 }); console.log(t, ((Date.now() - t0) / 1000).toFixed(1) + 's', JSON.stringify(info));
   if (real) {
-    console.log('HTTP 200', Object.fromEntries(hosts), '累計 MB', (bytes/1e6).toFixed(1));
+    console.log('HTTP 200/206', Object.fromEntries(hosts), '累計 MB', (bytes/1e6).toFixed(1));
     const regional = /^\d{5}$/.test(info.sets[1].id);
     const city = regional ? info.sets.slice(1,2) : info.sets.filter(s => ['nishi', 'naka'].includes(s.id));
     // 地方便はカタログの実体 URL を使い、LOD1 の棟には写真がない。
     const sources = ['assets.cms.plateau.reearth.io','tile.plateauview.mlit.go.jp','cyberjapandata.gsi.go.jp'];
+    if (areasByCode.get(info.sets[1].id)?.source==='osm') sources.shift();
     if (!regional) sources.push('api.plateauview.mlit.go.jp');
     if (!info.mask || !info.blds || !city.every(s => s.visible && (regional || s.textured) && !s.failed) ||
         info.sets[0].visible < 2 || (regional && info.cacheMB>1.1*info.limitMB) ||

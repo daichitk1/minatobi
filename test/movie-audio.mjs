@@ -19,7 +19,7 @@ const bundle = await build({
     `,
     resolveDir: process.cwd()
   },
-  define: { 'window.AudioContext': 'window.FilmAudioContext', setTimeout: 'window.filmTimeout', 'Math.random': 'window.filmRandom' },
+  define: { 'globalThis.location': 'window.filmLocation', 'window.AudioContext': 'window.FilmAudioContext', setTimeout: 'window.filmTimeout', 'Math.random': 'window.filmRandom' },
   bundle: true, write: false
 });
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -27,14 +27,16 @@ try {
   const page = await b.newPage();
   fs.writeFileSync(dest + '.tmp', '');
   await page.exposeFunction('saveSamples', data => fs.appendFileSync(dest + '.tmp', Buffer.from(data, 'base64')));
-  await page.evaluate(() => {
+  await page.evaluate(city => {
+    window.filmLocation={search:'?city='+encodeURIComponent(city)};
     let s = 22122026;
     window.filmRandom = () => ((s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296);
-  });
+  },meta.city || 'yokohama');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  const events = await page.evaluate(async ({ seconds, rate, plan: id, time, weather }) => {
+  const events = await page.evaluate(async ({ seconds, rate, plan: id, time, weather, city }) => {
     const { HeliAudio, PLANS, pose, makePose, guideFor } = window.soundtrack;
     const plan = PLANS[id], { T } = plan, guide = guideFor(plan, time, weather);
+    if (plan.region!==city || T.end!==seconds) throw new Error('映像と音声の地域または時間が異なります');
     const ctx = new OfflineAudioContext(2, seconds * rate, rate);
     const audio = new HeliAudio(), heli = makePose();
     const queue = [], events = [];

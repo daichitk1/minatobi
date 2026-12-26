@@ -1,3 +1,4 @@
+import { archiveTiles, footprintTiles } from './alternateTiles.js';
 import { imageSize } from './imageSize.js';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { GLTFExtensionsPlugin, ImageOverlayPlugin, QuantizedMeshPlugin, XYZTilesOverlay, UnloadTilesPlugin } from '3d-tiles-renderer/plugins';
@@ -46,7 +47,7 @@ class Ortho extends XYZTilesOverlay {
   }
 }
 
-export function createTiles({ quality, renderer, buildings, groundMat, onError, onMeta }) {
+export function createTiles({ quality, renderer, buildings, groundMat, waterMask, onError, onMeta }) {
   const draco = makeDraco(), sets = []; let first = null;
   const share = (t, errorTarget) => {
     ecefToWorld.decompose(t.group.position, t.group.quaternion, t.group.scale); t.group.updateMatrixWorld(true); t.errorTarget = errorTarget;
@@ -67,7 +68,10 @@ export function createTiles({ quality, renderer, buildings, groundMat, onError, 
     // 3D Tiles 1.1 の多階層 GLB は、上野だけでも数百枚の写真を同時に展開する。
     // 地形タイルをメモリから追い出さないよう、遠景と軽量画質には LOD1 を使う。
     const simple = (!b.need && (b.glb || quality !== QUALITY.high)) || (b.glb && quality === QUALITY.low);
-    const t = new TilesRenderer(simple && b.simple ? b.simple : b.url);
+    const root=b.source==='archive' ? b.url+'/tileset.json' : b.source==='osm' ? b.url+'tileset.json' : simple && b.simple ? b.simple : b.url;
+    const t = new TilesRenderer(root);
+    if(b.source==='archive')t.registerPlugin(archiveTiles(b));
+    if(b.source==='osm')t.registerPlugin(footprintTiles(b,waterMask));
     if (b.glb) {
       t.loadSiblings = false;
       t.loadAncestors = false;

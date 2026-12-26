@@ -1,8 +1,5 @@
-import guideLines from './assets/guide.json' with { type: 'json' };
+import lines from './voiceBank.js';
 
-import cityLines from './assets/cities.json' with { type: 'json' };
-
-const lines = {...guideLines,...cityLines};
 // 音声、口の動き、字幕、動画の字幕が同じ時刻を参照する。
 const narration = {
   city: [[53, 'bay'], [78.5, 'skyline'], [91.2, 'ferris'], [101, 'window']],
@@ -17,7 +14,7 @@ export function guideFor(plan, time, weather) {
   const condition = weather === 'clear' ? { morning: 'sunrise', day: 'noon', dusk: 'dusk', night: 'night' }[time] : weather;
   const sky = plan.region ? ({noon:'bright',night:'lights',rain:'wet',cloudy:'hazy'}[condition] || condition) : condition;
   const area = plan.region ? [[31, 'city'+plan.areaCode]] : [];
-  const guided = plan.targets?.length === 2;
+  const guided = plan.targets?.length === 2 && lines[plan.region] && lines[plan.region+'_return'];
   const middle = plan.region ? [[51,'left'],[67,guided ? plan.region : 'pattern'],
     [T.end*.50,'turning'], [T.end*.68,guided ? plan.region+'_return' : 'overlook'], [T.end-48,'late']] : narration[id];
   return [[3.74, greeting], [7.32, 'headset'], [12.26, 'lift'], [22.6, plan.region ? 'round' : id], ...area, [38.4, sky],

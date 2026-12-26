@@ -1,4 +1,5 @@
 import { current, regional, areasByCode } from './destinations.js';
+import scenery from './scenery.json' with {type:'json'};
 
 // ローカル座標は x=東, y=上, z=南。高さは楕円体高、単位はメートル。
 export const ORIGIN = { lon:current.lon, lat:current.lat };
@@ -12,9 +13,19 @@ export const PAD = regional ? {
 } : { lon: 139.63743, lat: 35.4632, y: 39.6 };
 
 const API = 'https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/';
-export const BUILDINGS = regional ? [current.code,...current.neighbors].map((id,i) => ({
-  ...areasByCode.get(id), id, error:i===0 ? 22 : 42, need:i===0,
-})) : [
+function surroundings(d) {
+  const districts=[d.code,...d.neighbors].map((id,i)=>({
+    ...areasByCode.get(id),id,error:i===0 ? 22 : 42,need:i===0,
+  }));
+  const extra=scenery.views[d.code];
+  for(const [id,level] of extra?.adjacent || []){
+    const a=areasByCode.get(id);
+    districts.push({id,level,source:a.source,url:a.simple || a.url,glb:a.glb,error:56,need:false});
+  }
+  if(extra?.bridge)districts.push({id:'bridge',...scenery.structures[extra.bridge],error:28,plain:true,need:false});
+  return districts;
+}
+export const BUILDINGS = regional ? surroundings(current) : [
   // lod3版は「LOD3がある棟はLOD3、ほかはLOD2/LOD1」の上位互換
   { id: 'nishi', url: API + '14103-bldg-lod3-texture-latest/tileset.json', error: 14, need: true },
   { id: 'naka', url: API + '14104-bldg-lod3-texture-latest/tileset.json', error: 20, need: true },

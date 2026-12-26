@@ -3,18 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { PLANS, TIMES, WEATHER } from '../src/flight.js';
 import { launch, real } from './browser.mjs';
-import { keyframes } from './movie-steps.mjs';
+// 都市ごとに地球座標の原点と飛行プランが決まるので、各モジュールを読む前に指定する。
+const destination=process.env.SHOT_CITY;
+if(destination)globalThis.location={search:'?city='+encodeURIComponent(destination)};
+const { current, regional }=await import('../src/destinations.js');
+if(destination && !regional && destination!=='yokohama')throw new Error('不明な地域です '+destination);
+const { PLANS, TIMES, WEATHER }=await import('../src/flight.js');
+const { keyframes }=await import('./movie-steps.mjs');
 
-if (!real) throw new Error('動画は横浜の実データを使います。REAL=1 を指定してください。');
+if (!real) throw new Error('動画は街の実データを使います。REAL=1 を指定してください。');
 const folder = path.resolve(process.argv[2] || 'shots/movie');
 const frames = path.join(folder, 'frames');
 fs.mkdirSync(frames, { recursive: true });
 const [plan = 'city', time = 'dusk', weather = 'clear'] = process.argv.slice(3);
 if (!Object.hasOwn(PLANS,plan) || !Object.hasOwn(TIMES,time) || !Object.hasOwn(WEATHER,weather)) throw new Error('プラン、時間帯または天候が不正です');
 const p = PLANS[plan];
-const fps = 30, seconds = p.T.end, width = 1920, height = 1080;
+const compact=process.env.MOVIE_PREVIEW==='1';
+const fps = compact?24:30, seconds = p.T.end, width = compact?1280:1920, height = compact?720:1080;
+const quality=compact?'low':'medium';
+const info=regional ? {city:current.key,route:{id:p.id,name:p.name,region:p.region,areaCode:p.areaCode,T:p.T,targets:p.targets}} : {};
 const filename = i => path.join(frames, String(i).padStart(5, '0') + '.png');
 // ダイジェストは必要な区間だけを収録する。フレーム番号は元の飛行時刻のまま保持。
 const total = fps * seconds;
@@ -28,12 +36,13 @@ const source=path.join(folder,'flight.html');
 const key=path.join(folder,'render.json');
 if(!fs.existsSync(source))fs.copyFileSync(new URL('../dist/minatobi-heli-yokohama.html',import.meta.url),source);
 const sha256=createHash('sha256').update(fs.readFileSync(source)).digest('hex');
-const meta=JSON.stringify({ width, height, fps, seconds, plan, time, weather, sha256, ranges });
+const meta=JSON.stringify({ width, height, fps, seconds, plan, time, weather, sha256, ranges, ...info });
 if(fs.existsSync(key) && fs.readFileSync(key,'utf8')!==meta)
   throw new Error('撮影時の HTML または動画の設定が変わりました。別の保存先を指定してください。');
 fs.writeFileSync(key,meta);
 if(process.env.MOVIE_INIT==='1'){console.log(meta);process.exit(0);}
 const sparse = process.env.MOVIE_ADAPTIVE === '1';
+if (sparse && compact)throw new Error('省時間収録は標準画質専用です');
 if (sparse && ranges) throw new Error('省時間収録は全便で指定してください');
 const keys = sparse ? keyframes(p, fps) : null;
 if (keys) {
@@ -51,19 +60,23 @@ const first=pending[0][0];
 const report = (...args) => console.log(new Date().toISOString(), ...args);
 const { browser, page, entry, logs } = await launch(width, height, pathToFileURL(source));
 const hosts = new Map(), domains = ['api.plateauview.mlit.go.jp', 'assets.cms.plateau.reearth.io', 'tile.plateauview.mlit.go.jp', 'cyberjapandata.gsi.go.jp'];
+if(regional)domains.shift();
+if(current.source==='osm')domains.shift();
 page.on('response', r => {
   const host = new URL(r.url()).host;
-  if (domains.includes(host) && r.status() === 200) hosts.set(host, 1 + (hosts.get(host) || 0));
+  if (domains.includes(host) && [200,206].includes(r.status())) hosts.set(host, 1 + (hosts.get(host) || 0));
 });
 try {
-  report('横浜の実データを準備', first, total);
+  report(current.title+'の実データを準備', first, total);
   await page.addInitScript(() => {
     // 頭出し後も同じ離着陸場の地面や窓の汚れを得る。
     let s = 20261222;
     Math.random = () => ((s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296);
   });
-  await page.goto(entry + '?manual&shot&q=medium&pr=1&real&' + new URLSearchParams({plan,time,weather}));
+  await page.goto(entry + '?manual&shot&pr=1&real&' + new URLSearchParams({city:current.key,q:quality,plan,time,weather}));
   await page.waitForFunction(() => window.__heli?.atmo && window.__heli.captainReady, null, { timeout: 360000 });
+  const region=await page.evaluate(()=>window.__heli.plan.region || 'yokohama');
+  if(region!==current.key)throw new Error('収録地域が異なります '+region);
   await page.evaluate(() => {
     const a = window.__heli;
     a.state = 'fly'; a.force = true; a.gazeAuto = true;
@@ -127,24 +140,25 @@ try {
   const schedule = [0, 3.5, 6, 11, 16, 21];
   for (let t = 26; t < p.T.hover; t += 6) schedule.push(t);
   schedule.push(p.T.hover,p.T.touchdown,seconds);
-  const preload = schedule.filter(t=>t===0 || pending.some(([a,b])=>t>=a/fps-5 && t<=b/fps+1));
-  for(const t of [...preload,Math.max(0,(first-16)/fps)]) {
+  const warmCount=compact?3:16;
+  const preload = schedule.filter(t=>(t===0 && (!regional || first<fps*24)) || pending.some(([a,b])=>t>=a/fps-5 && t<=b/fps+1));
+  for(const t of [...preload,Math.max(0,(first-warmCount)/fps)]) {
     const status = await page.evaluate(t => window.movie.settle(t, t === 0), t);
     report('準備', t, JSON.stringify(status));
-    if (status.mask < 80 || !status.buildings || status.tiles.some(x => x[3])) throw new Error('実データが揃いません');
+    if (status.mask < (regional?1:80) || !status.buildings || status.tiles.some(x => x[3])) throw new Error('実データが揃いません');
   }
-  report('HTTP 200', Object.fromEntries(hosts));
-  if (!domains.every(d => hosts.has(d))) throw new Error('4ドメインを確認できません');
+  report('HTTP 200/206', Object.fromEntries(hosts));
+  if (!domains.every(d => hosts.has(d))) throw new Error('地図配信元を確認できません');
   let prev = Date.now();
   for (const [begin,end] of pending) {
-    for (let i = begin - 16; i < end; i++) {
+    for (let i = begin - warmCount; i < end; i++) {
       const warm = i < begin;
       if (!warm && keys && !keys.has(i)) continue;
       const { data, status, peak } = await page.evaluate(p => window.movie.capture(p), { i, fps, warm });
       if (logs.some(s => /PAGEERR|Shader Error|VALIDATE_STATUS/.test(s))) throw new Error('ブラウザエラー');
       if (warm) continue;
       if (status && (!status.tiles[0][1] || status.tiles.some(x => x[3]) ||
-        !status.tiles.slice(1, 3).every(x => x[2]))) throw new Error('地形・建物の欠落 ' + JSON.stringify(status));
+        (regional ? !status.tiles[1][1] : !status.tiles.slice(1, 3).every(x => x[2])))) throw new Error('地形・建物の欠落 ' + JSON.stringify(status));
       const png = Buffer.from(data, 'base64');
       if (png.length < 16384 || png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) throw new Error('PNG 出力異常 ' + i);
       const dest = filename(i);

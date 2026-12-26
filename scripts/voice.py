@@ -66,10 +66,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model', type=Path, help='Kokoro v1.0 のモデルディレクトリ')
     parser.add_argument('keys', nargs='*', help='変更する台詞のキー。省略時は全てを生成')
-    parser.add_argument('--cities', action='store_true', help='全国の地名を読み上げる音声を作成')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--streets', action='store_true', help='周遊便の地元の案内を読み上げる音声を作成')
+    mode.add_argument('--cities', action='store_true', help='全国の地名を読み上げる音声を作成')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    if args.cities:
+    if args.streets:
+        from streets import scripts
+        asset = ASSET.with_name('streets.json')
+        source = scripts()
+    elif args.cities:
         asset = ASSET.with_name('cities.json')
         areas = json.loads((ROOT/'src/areas.json').read_text())
         readings = json.loads((ROOT/'src/readings.json').read_text())

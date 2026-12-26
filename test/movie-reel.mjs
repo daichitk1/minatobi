@@ -3,13 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { guideFor } from '../src/guide.js';
 import { PLANS } from '../src/flight.js';
+import { flights } from './japan-film.mjs';
 
 const root=path.resolve(process.argv[2] || 'shots/movie');
 const output=path.join(root,'reel');
 const frames=path.join(output,'frames');
 const onlyAudio=process.argv.includes('--audio-only');
-const rate=48000, fps=30, samples=rate/fps, seconds=60;
-const timeline=[
+const japan=process.argv.includes('--japan');
+const rate=48000, fps=japan?24:30, samples=rate/fps, seconds=japan?45:60;
+const width=japan?1280:1920, height=japan?720:1080;
+const timeline=japan ? flights.map(([dir,,from,to])=>[dir,from,to]) : [
   ['.',0,6.8], ['.',11.2,18.4],
   ['bridge',73.5,79], ['bridge',99.8,105.3],
   ['park',132,139.5],
@@ -24,15 +27,18 @@ const scenes=[];
 fs.mkdirSync(frames,{recursive:true});
 let cursor=0;
 for(const [dir,from,to] of timeline){
-  const {plan,time,weather,width,height,fps:sourceFps}=meta(dir);
-  const [p,t,w]=expected[dir];
-  if (plan!==p || time!==t || weather!==w || sourceFps!==fps || width!==1920 || height!==1080)
+  const film=meta(dir);
+  const {plan,time,weather,route,city}=film;
+  const nextFlight=japan && flights.find(([key])=>key===dir);
+  const [p,t,w]=japan ? ['city',nextFlight[1],'clear'] : expected[dir];
+  if (city!==(japan?dir:undefined) || plan!==p || time!==t || weather!==w ||
+      film.fps!==fps || film.width!==width || film.height!==height)
     throw new Error('収録設定が合いません '+dir);
   const a=Math.round(from*fps), b=Math.round(to*fps), start=cursor/fps;
-  for(const c of guideFor(PLANS[plan],time,weather)){
+  for(const c of guideFor(route || PLANS[plan],time,weather)){
     if ((from>c.start && from<c.end)||(to>c.start && to<c.end)) throw new Error('台詞の途中です '+c.key);
   }
-  scenes.push({start,from,to,plan,time,weather});
+  scenes.push({start,from,to,plan,time,weather,...(japan?{route,city,label:nextFlight[4]}:{})});
   const first=a*samples, last=b*samples, next=cursor*samples;
   const file=fs.openSync(path.join(root,dir,'cabin.f32le'),'r');
   const cross=cursor?Math.round(rate*.065):0;
@@ -56,7 +62,7 @@ for(const [dir,from,to] of timeline){
   }
 }
 if(cursor!==seconds*fps)throw new Error('ダイジェストの尺が不正です');
-const metaOut={width:1920,height:1080,fps,seconds,scenes};
+const metaOut={width,height,fps,seconds,scenes,japan};
 fs.writeFileSync(path.join(output,'render.json'),JSON.stringify(metaOut,null,2));
 fs.writeFileSync(path.join(output,'cabin.f32le'),Buffer.from(pcm.buffer));
 console.log(onlyAudio?'音声の下見':'ダイジェスト',output,cursor,'frames');
