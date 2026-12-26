@@ -1,16 +1,26 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, NoColorSpace, Vector4 } from 'three';
+import { regional, current } from './destinations.js';
 import { DEM_URL, ORIGIN } from './config.js';
 import { tileX, tileY, toLonLat, M_PER_LON, M_PER_LAT } from './geo.js';
 import { HASH, HAZE } from './glsl.js';
 
 // 国土地理院の標高タイル(DEM5A)は水面が「データなし」なので、それを海と運河の形として使う
 export async function loadWaterMask(onProgress) {
-  const Z = 15, x0 = Math.floor(tileX(139.602, Z)), x1 = Math.floor(tileX(139.694, Z)), y0 = Math.floor(tileY(35.492, Z)), y1 = Math.floor(tileY(35.421, Z));
+  if (!regional) return maskAt(15,0,onProgress);
+  const [near,far]=await Promise.all([maskAt(14,3400,onProgress), maskAt(10,35000)]);
+  return {...near,far};
+}
+
+async function maskAt(Z, radius, onProgress) {
+  const [w0,e0,n0,s0] = regional ?
+    [ORIGIN.lon-radius/M_PER_LON,ORIGIN.lon+radius/M_PER_LON,ORIGIN.lat+radius/M_PER_LAT,ORIGIN.lat-radius/M_PER_LAT] :
+    [139.602,139.694,35.492,35.421];
+  const x0=Math.floor(tileX(w0,Z)), x1=Math.floor(tileX(e0,Z)), y0=Math.floor(tileY(n0,Z)), y1=Math.floor(tileY(s0,Z));
   const w = x1 - x0 + 1, h = y1 - y0 + 1;
   const cv = document.createElement('canvas'); cv.width = w * 256; cv.height = h * 256;
   const cx = cv.getContext('2d', { willReadFrequently: true });
   let ok = 0, done = 0;
-  const heights = new Float32Array(cv.width * cv.height).fill(NaN);
+  const heights = Z===10 ? null : new Float32Array(cv.width * cv.height).fill(NaN);
   const jobs = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
   await Promise.all(Array.from({ length: 10 }, async () => {
     while (jobs.length) {
@@ -25,8 +35,9 @@ export async function loadWaterMask(onProgress) {
   const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
   for (let i = 0, k = 0; i < d.length; i += 4, k++) {
     const no = d[i + 3] === 0 || (d[i] === 128 && d[i + 1] === 0 && d[i + 2] === 0);
-    if (!no) { const v = d[i] * 65536 + d[i + 1] * 256 + d[i + 2]; heights[k] = (v < 8388608 ? v : v - 16777216) * 0.01; }
-    const m = no ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = m; d[i + 3] = 255;
+    if (heights && !no) { const v = d[i] * 65536 + d[i + 1] * 256 + d[i + 2]; heights[k] = (v < 8388608 ? v : v - 16777216) * 0.01; }
+    // 灰色は未配信。広域マスク、次いで PLATEAU の海面高に任せる。
+    const m = regional && d[i+3]===0 ? 128 : no ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = m; d[i + 3] = 255;
   }
   cx.putImageData(im, 0, 0); cx.filter = 'blur(0.8px)'; cx.drawImage(cv, 0, 0);
   const t = new CanvasTexture(cv); t.colorSpace = NoColorSpace; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.flipY = false; t.anisotropy = 4;
@@ -34,7 +45,7 @@ export async function loadWaterMask(onProgress) {
   const n = 2 ** Z, ax = n / 360 / M_PER_LON / w, bx = (tileX(ORIGIN.lon, Z) - x0) / w;
   const dy = (tileY(ORIGIN.lat - 0.01, Z) - tileY(ORIGIN.lat + 0.01, Z)) / 0.02;
   const ay = dy / M_PER_LAT / h, by = (tileY(ORIGIN.lat, Z) - y0) / h;
-  const heightAt = (x, z) => { const [lo, la] = toLonLat(x, z); const px = Math.floor((tileX(lo, Z) - x0) * 256), py = Math.floor((tileY(la, Z) - y0) * 256); return heights[py * cv.width + px]; };
+  const heightAt = (x, z) => { const [lo, la] = toLonLat(x, z); const px = Math.floor((tileX(lo, Z) - x0) * 256), py = Math.floor((tileY(la, Z) - y0) * 256); return heights?.[py * cv.width + px]; };
   return { texture: t, xf: new Vector4(ax, bx, ay, by), ok, heightAt };
 }
 
@@ -58,12 +69,29 @@ export function groundMaterial(shared) {
   return m;
 }
 
+// 標高が海面を下回る市街地にも建物がある。地形と水面で同じ陸域判定を使う。
+export const COAST = regional ? `
+uniform sampler2D uFarMask;
+uniform vec4 uFarMaskXf;
+float sampleMask(sampler2D tex,vec4 xf,vec2 p){
+  vec2 uv=p*xf.xz+xf.yw;
+  if(any(lessThan(uv,vec2(.002)))||any(greaterThan(uv,vec2(.998))))return .5;
+  return texture2D(tex,uv).r;
+}
+float coastAt(vec2 p){
+  float nearMask=sampleMask(uMask,uMaskXf,p);
+  return abs(nearMask-.5)<.03 ? sampleMask(uFarMask,uFarMaskXf,p) : nearMask;
+}
+` : '';
+
 const FRAG = /* glsl */`
 varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY,uNight; uniform vec3 uCam;
 ${HASH}
 ${HAZE}
+${COAST}
 bool isWater(vec2 p,float h){
   vec2 uv=vec2(p.x*uMaskXf.x+uMaskXf.y,p.y*uMaskXf.z+uMaskXf.w);
+  ${regional ? 'float coast=coastAt(p); return h<uSeaY+1.2 && (coast>.54 || (coast>.46 && h<uSeaY+.45));' : ''}
   if(uv.x>.002&&uv.x<.998&&uv.y>.002&&uv.y<.998) return texture2D(uMask,uv).r>.5;
   return h<uSeaY+.45;
 }
@@ -86,7 +114,7 @@ vec3 streetGlow(vec3 alb,float h){
   float sat=(mx-mn)/max(mx,.001), lum=dot(alb,vec3(.3,.59,.11));
   float dist=length(uCam-vWP); vec2 p=vWP.xz,jx=dFdx(p),jy=dFdy(p); float px=max(length(jx),length(jy));
   float green=smoothstep(.0,.05,alb.g-max(alb.r,alb.b)*.98);
-  float urban=(1.-green)*(1.-smoothstep(95.,170.,h))*(1.-smoothstep(.35,.62,sat));
+  float urban=(1.-green)*(1.-smoothstep(95.,170.,h-${regional ? Math.max(0,current.deck-80).toFixed(1) : '0.'}))*(1.-smoothstep(.35,.62,sat));
   float road=(1.-smoothstep(.14,.34,sat))*smoothstep(.02,.07,lum)*(1.-smoothstep(.3,.62,lum));
   float near=1.-smoothstep(1400.,3200.,dist);
   vec3 warm=vec3(1.,.62,.3), white=vec3(.95,.95,.9);

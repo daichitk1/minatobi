@@ -1,11 +1,12 @@
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Matrix4, MeshLambertMaterial, Points, ShaderMaterial, Vector3, AdditiveBlending, DoubleSide } from 'three';
 import { ecefToWorld, toLocal } from './geo.js';
+import { regional } from './destinations.js';
 import { HASH, HAZE } from './glsl.js';
 
 // 横浜市の建物データには用途(bldg:usage)が入っていないため、位置・高さ・名称から種別を推定する
 const OFFICE = 0, HOME = 1, HOTEL = 2, SHOP = 3, HOUSE = 4, LIGHTUP = 5, TOWER = 6;
 const near = (lon, lat, r, type) => { const p = toLocal(lon, lat, 0); return { x: p.x, z: p.z, r, type }; };
-const PLACES = [
+const PLACES = regional ? [] : [
   near(139.6430, 35.4525, 95, LIGHTUP),   // 赤レンガ倉庫一帯
   near(139.6422, 35.4492, 40, LIGHTUP),   // 横浜税関
   near(139.6425, 35.4478, 45, LIGHTUP),   // 県庁
@@ -21,7 +22,7 @@ function classify(x, z, h, name, seed) {
   if (name && /病院/.test(name)) return HOTEL;
   for (const p of PLACES) if (Math.hypot(x - p.x, z - p.z) < p.r) return p.type;
   // みなとみらい中央〜臨港パーク側の高層は住宅が多い
-  const homeBelt = x > -640 && x < -200 && z < -300 && z > -830;
+  const homeBelt = !regional && x > -640 && x < -200 && z < -300 && z > -830;
   if (h > 45) return homeBelt ? HOME : (h > 60 && x < -1000 && seed > 0.6 ? HOTEL : (x > 700 && h > 60 && seed > 0.45 ? HOTEL : OFFICE));
   if (h < 11) return HOUSE;
   return seed < 0.42 ? OFFICE : seed < 0.78 ? HOME : SHOP;
@@ -70,7 +71,7 @@ export function createBuildingSystem(shared) {
     const info = new Map();
     const per = meshes.map(mesh => {
       M.multiplyMatrices(ecefToWorld, mesh.matrixWorld);
-      const g = mesh.geometry, p = g.attributes.position, b = g.attributes._batchid;
+      const g = mesh.geometry, p = g.attributes.position, b = g.attributes._batchid ?? g.attributes._feature_id_0;
       if (!g.attributes.normal) g.computeVertexNormals();
       const wp = new Float32Array(p.count * 3);
       for (let i = 0; i < p.count; i++) {
@@ -108,7 +109,13 @@ export function createBuildingSystem(shared) {
     if (!plainOnly) for (const q of info.values()) if (q.top) lights.commit(q);
     return info.size;
   }
-  return { process, lights };
+  function deckTower(mesh,base,height) {
+    const attr = new Float32Array(mesh.geometry.attributes.position.count*4);
+    for(let i=0;i<attr.length;i+=4) attr.set([.54,base,height,OFFICE],i);
+    mesh.geometry.setAttribute('aB',new BufferAttribute(attr,4));
+    mesh.material=patch(mesh.material,false);
+  }
+  return { process, lights, deckTower };
 }
 
 const FRAG = /* glsl */`

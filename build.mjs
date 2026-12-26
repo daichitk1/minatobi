@@ -16,7 +16,7 @@ const localAssets = {
 };
 
 const bundle=await build({
-  entryPoints:['src/main.js'], bundle:true,
+  entryPoints:['src/app.js'], bundle:true,
   loader:{'.glb':'binary','.webp':'dataurl','.png':'dataurl'},
   format:'esm',target:'es2022',minify:min,write:false,
   plugins:[localAssets],charset:'utf8',legalComments:'none',
@@ -29,6 +29,10 @@ const html=fs.readFileSync('index.html','utf8')
   .replace('/*APP*/',()=>escapeScript(bundle.outputFiles[0].text));
 fs.mkdirSync('dist',{recursive:true});
 fs.writeFileSync('dist/minatobi-heli-yokohama.html',html);
+if (process.argv.includes('--japan')) {
+  // 全国版は ?city= の指定がない場合だけ一覧で起動する。
+  fs.writeFileSync('dist/minatobi-japan.html',html.replace('<html lang="ja">','<html lang="ja" data-entry="all">'));
+}
 console.log((Buffer.byteLength(html)/1e6).toFixed(2)+'MB');
 
 if (process.argv.includes('--cloudflare')) {

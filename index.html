@@ -4,27 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c1520">
-<meta name="description" content="横浜港の上空をめぐる3Dヘリ遊覧。プラン、時間帯、天気を選んで、機長の案内と一緒に離陸から着陸まで。">
-<title>港灯｜横浜ヘリ遊覧</title>
+<meta name="description" content="日本各地の上空をめぐる3Dヘリ遊覧。プラン、時間帯、天気を選んで、機長の案内と一緒に離陸から着陸まで。">
+<title>港灯｜日本の街をヘリ遊覧</title>
 <style>/*STYLE*/</style>
 </head>
 <body>
-<canvas id="view" aria-label="機内からの横浜の景色。ドラッグで見回し、ホイールで拡大できます。"></canvas>
+<canvas id="view" aria-label="機内からの街の景色。ドラッグで見回し、ホイールで拡大できます。"></canvas>
 <div id="poster"></div><div id="fade"></div><div id="cups"></div>
 <section id="title" aria-label="フライトの選択">
   <header class="top">
     <div class="brand"><span>港灯</span><span>MINATOBI</span></div>
+    <button id="choose" aria-haspopup="dialog"><i data-icon="pin"></i>街を選ぶ<i data-icon="down"></i></button>
     <label id="quality"><i data-icon="quality"></i><span>画質</span><select id="qSelect" aria-label="画質"><option value="low">軽い</option><option value="medium">標準</option><option value="high">高い</option></select><i data-icon="down"></i></label>
   </header>
   <div class="welcome">
     <div class="intro">
-      <div class="overline"><span></span>YOKOHAMA HELICOPTER TOUR</div>
-      <h1>横浜ヘリ遊覧</h1>
+      <div class="overline"><span></span>HELICOPTER TOUR</div>
+      <h1>ヘリ遊覧</h1>
       <p id="summary"></p>
       <button id="showMap" class="map-trigger" aria-controls="chart" aria-expanded="false"><i data-icon="map"></i>航路を見る<i data-icon="chevron"></i></button>
     </div>
     <div class="booking">
-      <div class="row"><h2>遊覧プラン</h2><span class="location"><i data-icon="pin"></i>臨港パーク発着</span></div>
+      <div class="row"><h2>遊覧プラン</h2><span class="location"><i data-icon="pin"></i>発着地を準備中</span></div>
       <div id="plans" class="plans" role="group" aria-label="遊覧プラン"></div>
       <div class="row"><h3>時間帯</h3><span id="clockLabel"></span></div>
       <div id="times" class="segments" role="group" aria-label="時間帯"></div>
@@ -32,7 +33,7 @@
       <div id="weather" class="segments" role="group" aria-label="天気"></div>
       <button id="go" class="primary" disabled><i id="bar"></i><span id="goLabel">準備しています</span><i data-icon="arrow"></i></button>
       <div class="preflight">
-        <p id="load" role="status">横浜の街を準備中</p>
+        <p id="load" role="status">街を準備中</p>
         <span id="sampleText" hidden aria-live="polite"></span>
         <button id="listen" aria-label="機長の声を聴く" aria-pressed="false"><i id="listenIcon" data-icon="volume"></i><span id="listenLabel">機長の声を聴く</span></button>
         <audio id="sampleAudio" preload="none" hidden></audio>
@@ -41,6 +42,13 @@
   </div>
   <p class="notice">「港灯」は架空の遊覧会社です。<span>Wi-Fi環境とヘッドホンを推奨します。</span></p>
 </section>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+  <div class="row"><h2 id="atlasTitle">遊覧する街を選ぶ</h2><button id="dismiss" data-icon="close" aria-label="街の一覧を閉じる"></button></div>
+  <div class="filters"><input id="searchCity" type="search" placeholder="街・名所・地域コードで検索" aria-label="街・名所・地域コードで検索" autocomplete="off" autofocus>
+    <select id="pref" aria-label="都道府県"><option value="">全国</option></select></div>
+  <div class="row atlas-info"><span id="count" role="status"></span><button id="sights" aria-pressed="false">名所案内あり</button><button id="resetCity">クリア</button></div>
+  <div id="results"></div>
+</dialog>
 <div id="hud" hidden>
   <div class="flight-top">
     <button id="bMap" class="tracker" aria-label="航路を表示" aria-controls="chart" aria-expanded="false"><i data-icon="map"></i><span id="flightName"></span><span id="phase"></span><span id="remain"></span><span class="track"><span id="distance"></span></span></button>
@@ -71,8 +79,8 @@
     <button id="back">プランを選び直す</button>
   </div>
 </section>
-<footer id="cred">建物・橋・航空写真：<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>（国土交通省）のデータを加工して作成　｜　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　広域写真・水面・航路図：国土地理院のシームレス空中写真・標高タイルを加工</footer>
-<section id="fail" hidden><p id="failMsg"></p><p id="failDetail"></p><p><button id="reload">再読み込み</button> <button id="failLow" hidden>「軽い」で開き直す</button></p></section>
+<footer id="cred">国土交通省の<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>・<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html" target="_blank" rel="noopener">国土数値情報</a>を加工　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　広域写真・水面・航路図：国土地理院のシームレス空中写真・標高タイルを加工　名所：<a href="https://maps.gsi.go.jp/vector/" target="_blank" rel="noopener">地理院地図Vector</a>参照</footer>
+<section id="fail" hidden><p id="failMsg"></p><p id="failDetail"></p><p><button id="changeCity">別の街を選ぶ</button> <button id="reload">再読み込み</button> <button id="failLow" hidden>「軽い」で開き直す</button></p></section>
 <script type="text/plain" id="notices">/*NOTICES*/</script>
 <script type="module">/*APP*/</script>
 </body>

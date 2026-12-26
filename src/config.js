@@ -1,11 +1,20 @@
-// 基準点（みなとみらい）。ローカル座標: x=東, y=上, z=南（単位m、高さは楕円体高）
-export const ORIGIN = { lon: 139.636, lat: 35.456 };
-export const SEA_Y = 36.3;            // 海面の楕円体高（PLATEAU-Terrainの外海の値 36.2 に合わせる）
+import { current, regional, areasByCode } from './destinations.js';
+
+// ローカル座標は x=東, y=上, z=南。高さは楕円体高、単位はメートル。
+export const ORIGIN = { lon:current.lon, lat:current.lat };
+export const SEA_Y = current.sea;
 export const EARTH_R = 6371000;
-export const PAD = { lon: 139.63743, lat: 35.4632, y: 39.6 };
+const angle = current.angle * Math.PI / 180;
+export const PAD = regional ? {
+  lon:ORIGIN.lon + current.radius * Math.cos(angle) / (111320 * Math.cos(ORIGIN.lat * Math.PI / 180) * 1.0016),
+  lat:ORIGIN.lat - current.radius * Math.sin(angle) / 110948,
+  y:SEA_Y + current.deck,
+} : { lon: 139.63743, lat: 35.4632, y: 39.6 };
 
 const API = 'https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/';
-export const BUILDINGS = [
+export const BUILDINGS = regional ? [current.code,...current.neighbors].map((id,i) => ({
+  ...areasByCode.get(id), id, error:i===0 ? 22 : 42, need:i===0,
+})) : [
   // lod3版は「LOD3がある棟はLOD3、ほかはLOD2/LOD1」の上位互換
   { id: 'nishi', url: API + '14103-bldg-lod3-texture-latest/tileset.json', error: 14, need: true },
   { id: 'naka', url: API + '14104-bldg-lod3-texture-latest/tileset.json', error: 20, need: true },
@@ -18,7 +27,7 @@ export const BUILDINGS = [
 ];
 export const TERRAIN_URL = 'https://tile.plateauview.mlit.go.jp/terrain/layer.json';
 export const ORTHO_URL = 'https://tile.plateauview.mlit.go.jp/tiles/plateau-ortho-2023/{z}/{x}/{y}.png';
-export const DEM_URL = (z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/dem5a_png/${z}/${x}/${y}.png`;
+export const DEM_URL = (z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/${regional ? 'dem_png' : 'dem5a_png'}/${z}/${x}/${y}.png`;
 
 // texK: 元の写真テクスチャを縮める比率。原寸だと横浜だけでGPUメモリ10GBを超える
 export const QUALITY = {

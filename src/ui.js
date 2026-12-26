@@ -1,3 +1,6 @@
+import { atlas, chartFor, imagery } from './atlas.js';
+import { photos, light } from './photos.js';
+import { regional,current } from './destinations.js';
 import { PLANS, WEATHER, TIMES, phase } from './flight.js';
 import { voiceURL } from './guide.js';
 import coast from './assets/coast.png';
@@ -36,25 +39,27 @@ function icon(name) {
 const duration = n => Math.floor(n / 60) + '分' + (n % 60 ? n % 60 + '秒' : '');
 const clock = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2,'0');
 const km = p => (p.length / 1000).toFixed(1) + ' km';
+const escapeXML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 function mapFor(p) {
-  const [left,y,w] = { city:[-900,-1230,3120], park:[-980,-1200,4350], bridge:[-980,-1500,5440] }[p.id];
+  const chart=regional ? chartFor(p) : null;
+  const [left,y,w] = chart?.bounds || { city:[-900,-1230,3120], park:[-980,-1200,4350], bridge:[-980,-1500,5440] }[p.id];
   const h=w*.62;
   const points = p.route.map(v => Math.round(v.x) + ',' + Math.round(v.z)).join(' ');
   const unit=w/410;
   const pad=[130,-800,'発着場',0,-11];
-  const labels = [pad,...{
+  const labels = chart?.labels || [pad,...{
     city:[[-390,120,'ランドマークタワー',4,21],[70,78,'大観覧車',15,-10],[619,383,'赤レンガ倉庫',0,19]],
     park:[[-390,120,'みなとみらい',0,-10],[619,383,'赤レンガ倉庫',-25,20],
       [1116,500,'大さん橋',19,20],[1326,1176,'山下公園',0,18]],
     bridge:[[-390,120,'みなとみらい',0,-10],[1116,500,'大さん橋',0,21],
       [1326,1176,'山下公園',0,21],[3445,141,'ベイブリッジ',-29,21]],
   }[p.id]];
-  $('map').innerHTML = `<svg viewBox="${left} ${y} ${w} ${h}" role="img" aria-label="${p.name}の航路図、上が北">
-    <image href="${coast}" x="-2200" y="-2600" width="7300" height="5200" preserveAspectRatio="none"/>
+  $('map').innerHTML = `<svg viewBox="${left} ${y} ${w} ${h}" role="img" aria-label="${escapeXML(p.name)}の航路図、上が北">
+    ${chart?.background || '<image href="'+coast+'" x="-2200" y="-2600" width="7300" height="5200" preserveAspectRatio="none"/>'}
     <polyline points="${points}" fill="none" stroke="#060d15" stroke-width="${4*unit}"/>
     <polyline points="${points}" fill="none" stroke="#f8be71" stroke-width="${2.2*unit}"/>
     <polyline id="traveled" points="${points}" fill="none" stroke="#fff4d6" stroke-width="${2.4*unit}" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000"/>
-    ${labels.map(([x,z,label,dx,dz]) => `<circle cx="${x}" cy="${z}" r="${unit*(label==='発着場'?5:3)}" stroke="#11202d" stroke-width="${unit}" fill="${label==='発着場'?'#ffc375':'#b1c4d9'}"/><text x="${x+dx*unit}" y="${z+dz*unit}" font-size="${unit*12}" text-anchor="middle" paint-order="stroke" stroke="#102130" stroke-width="${unit*3}" fill="#eaf1f8">${label}</text>`).join('')}
+    ${labels.map(([x,z,label,dx,dz]) => `<circle cx="${x}" cy="${z}" r="${unit*(label==='発着場'?5:3)}" stroke="#11202d" stroke-width="${unit}" fill="${label==='発着場'?'#ffc375':'#b1c4d9'}"/><text x="${x+dx*unit}" y="${z+dz*unit}" font-size="${unit*12}" text-anchor="middle" paint-order="stroke" stroke="#102130" stroke-width="${unit*3}" fill="#eaf1f8">${escapeXML(label)}</text>`).join('')}
     <text x="${w+left-23*unit}" y="${y+27*unit}" fill="#d9e4ed" font-size="${unit*13}" text-anchor="middle">↑ N</text>
     <g id="currentPin"><circle r="${unit*9}" fill="#ffffff48"/><circle r="${unit*5}" fill="#fff" stroke="#152234" stroke-width="${unit*1.5}"/></g>
   </svg>`;
@@ -101,9 +106,17 @@ export function interfaceFor(app, quality) {
   for (const p of Object.values(PLANS)) {
     const b=document.createElement('button');
     b.className='plan'; b.dataset.plan=p.id;
-    b.innerHTML=`<b>${p.name}</b><em>${duration(p.T.end)}</em><small>${p.stops}</small>`;
+    b.innerHTML='<b></b><em></em><small></small>';
+    b.querySelector('b').textContent=p.name;
+    b.querySelector('em').textContent=duration(p.T.end);
+    b.querySelector('small').textContent=p.stops;
     b.onclick=()=>app.select({plan:p.id});
     $('plans').append(b);
+  }
+  atlas(app,stopSample);
+  function loadPhoto() {
+    if ($('poster').firstChild) return;
+    $('poster').innerHTML='<svg viewBox="-2200 -1400 4400 2800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+imagery(-2200,-1400,4400,2800,15)+'</svg>';
   }
   for (const [id, name, opts] of [['times','time',TIMES],['weather','weather',WEATHER]]) {
     for (const [key,opt] of Object.entries(opts)) {
@@ -113,22 +126,29 @@ export function interfaceFor(app, quality) {
       $(id).append(b);
     }
   }
+  let mappedPlan;
   function update() {
     stopSample();
     const {plan:p, choice:c} = app;
     if (!app.ready) {
-      $('poster').style.backgroundImage='url("'+covers[c.time]+'")';
+      if(regional) {
+        $('poster').dataset.light=c.time;
+        const image=light[current.key]===c.time ? photos[current.key] : null;
+        if (!image) loadPhoto();
+        $('poster').classList.toggle('scenery',!!image);
+        $('poster').style.backgroundImage=image?'url("'+image+'")':'';
+      } else $('poster').style.backgroundImage='url("'+covers[c.time]+'")';
       $('poster').style.filter=c.weather==='rain'?'saturate(.32) brightness(.85)':c.weather==='cloudy'?'saturate(.58)':'';
     }
     for (const attr of ['plan','time','weather']) {
-      document.querySelectorAll('[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===c[attr])));
+      document.querySelectorAll('button[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===c[attr])));
     }
     $('clockLabel').textContent=TIMES[c.time].label+' 発';
     $('summary').textContent=p.name+'　｜　'+km(p)+'　｜　最高高度 '+p.alt+' m';
     $('flightName').textContent=p.name;
     $('chartName').textContent=p.name;
     $('endText').textContent=p.name+'　'+duration(p.T.end)+'の遊覧を終えました。\n'+TIMES[c.time].name+'・'+WEATHER[c.weather].name+'　／　飛行距離 '+km(p);
-    mapFor(p);
+    if(mappedPlan!==p) { mapFor(p); mappedPlan=p; }
     updateMap();
   }
   function updateMap() {

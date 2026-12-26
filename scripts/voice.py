@@ -39,7 +39,7 @@ def decode(mp3):
     ]), '<f4')
 
 
-def pack(audio, title):
+def pack(audio, title, bitrate='64k'):
     import soundfile as sf
     # 台詞ごとの音量差を小さくし、同梱する MP3 から口の動きを求める。
     with tempfile.TemporaryDirectory() as tmp:
@@ -49,7 +49,7 @@ def pack(audio, title):
             'ffmpeg', '-v', 'error', '-nostdin', '-i', wav,
             '-af', 'highpass=f=95,acompressor=threshold=.14:ratio=2.2:attack=9:release=120,'
                    'loudnorm=I=-16:TP=-2.5:LRA=7',
-            '-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '64k', mp3,
+            '-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', bitrate, mp3,
         ], check=True)
         encoded = mp3.read_bytes()
         samples = decode(mp3)
@@ -66,13 +66,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model', type=Path, help='Kokoro v1.0 のモデルディレクトリ')
     parser.add_argument('keys', nargs='*', help='変更する台詞のキー。省略時は全てを生成')
-    parser.add_argument('--output', type=Path, default=ASSET)
+    parser.add_argument('--cities', action='store_true', help='全国の地名を読み上げる音声を作成')
+    parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    source = json.loads(LINES.read_text(encoding='utf-8'))
+    if args.cities:
+        asset = ASSET.with_name('cities.json')
+        areas = json.loads((ROOT/'src/areas.json').read_text())
+        readings = json.loads((ROOT/'src/readings.json').read_text())
+        wards = json.loads((ROOT/'src/wardReadings.json').read_text())
+        source = {}
+        for code,a in areas.items():
+            name = a['city'].replace('（テスト）','') + a['ward']
+            reading = readings[a['cityCode']] + (wards[a['ward']] if a['ward'] else '')
+            kana = ''.join(chr(ord(c)+96) if 'ぁ' <= c <= 'ん' else c for c in reading)
+            source['city'+code] = {'text': name+'の上空です。', 'reading':kana+'の、上空です。',
+                                   'bitrate':'40k' if a['ward'] else '48k'}
+    else:
+        asset = ASSET
+        source = json.loads(LINES.read_text(encoding='utf-8'))
+    if args.output is None:
+        args.output = asset
     unknown = set(args.keys) - set(source)
     if unknown:
         parser.error('未登録の台詞 ' + ', '.join(unknown))
-    previous = json.loads(ASSET.read_text(encoding='utf-8')) if args.keys else {}
+    previous = json.loads(asset.read_text(encoding='utf-8')) if args.keys and asset.exists() else {}
     options = ort.SessionOptions()
     options.intra_op_num_threads = 3
     options.log_severity_level = 3
@@ -100,7 +117,7 @@ def main():
         audio = audio[max(0, keep[0] - 1900):keep[-1] + 3400]
         audio[:144] *= np.linspace(0, 1, 144)
         audio[-600:] *= np.linspace(1, 0, 600)
-        result[key] = pack(audio * .92 / max(abs(audio)), line['text'])
+        result[key] = pack(audio * .92 / max(abs(audio)), line['text'], line.get('bitrate','64k'))
         print(key, result[key]['seconds'], reading)
     args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 

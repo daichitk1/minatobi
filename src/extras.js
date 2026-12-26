@@ -1,4 +1,5 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, LineSegments, Mesh, LineBasicMaterial, MeshLambertMaterial, Points, ShaderMaterial, SRGBColorSpace, TorusGeometry, Color, PlaneGeometry } from 'three';
+import { regional, current } from './destinations.js';
+import { BoxGeometry, AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, LineSegments, Mesh, LineBasicMaterial, MeshLambertMaterial, Points, ShaderMaterial, SRGBColorSpace, TorusGeometry, Color, PlaneGeometry } from 'three';
 import { PAD, SEA_Y } from './config.js';
 import { toLocal } from './geo.js';
 
@@ -44,8 +45,17 @@ export function createWheel(shared) {
 const CAB = new CylinderGeometry(1.25, 1.25, 2.6, 8);
 
 // 離着陸場（架空）
-export function createPad(shared) {
+export function createPad(shared,buildings) {
   const g = new Group(); const c = toLocal(PAD.lon, PAD.lat, 0); g.position.set(c.x, PAD.y, c.z);
+  if (regional) {
+    // 市街地の架空の屋上ヘリポート。地面まで柱と外壁を伸ばす。
+    const height = current.deck + 5;
+    const tower = new Mesh(new BoxGeometry(55,height,55),new MeshLambertMaterial({color:0x525764}));
+    tower.position.y=.2-height/2;
+    tower.rotation.y=-.15;
+    buildings.deckTower(tower,PAD.y-height,height);
+    g.add(tower);
+  }
   const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d');
   x.fillStyle = '#77797a'; x.fillRect(0, 0, S, S);
   for (let i = 0; i < 52000; i++) { const v = 92 + Math.random() * 60 | 0; x.fillStyle = `rgba(${v},${v},${v + 2},.5)`; x.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 2, 1 + Math.random() * 2); }
