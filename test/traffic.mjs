@@ -207,6 +207,33 @@ for(const g of people){
   }
 }
 assert.ok(walking>0);
+
+// 斜めの交差点と、横断歩道の途中で道路データが切り替わる丁字路。
+// 車線が横断歩道の角に近いときも、歩道の曲がりや出発位置を考慮する。
+for(const junction of ['skew','tee']){
+  const pieces=[];
+  collectRoad(pieces,[[-275,0],[0,0],[259,0]],25,box);
+  const branch=junction==='tee'?[[0,0],[0,-348]]:[[-71,-261],[0,0],[21,78],[73,143],[111,263]];
+  collectRoad(pieces,branch,22,box);
+  const net=roadNetwork(pieces);
+  net.occupied=()=>false;
+  const fleet=makeTraffic(net),routes=pedestrianRoutes(net,mask,false);
+  assert.ok(net.lights.length===1&&routes.some(g=>g.track));
+  if(junction==='tee')assert.ok(fleet.lanes.some(l=>l.enter>18));
+  let visits=0;
+  for(let t=0;t<CYCLE;t+=.15){
+    const cars=fleet.lanes.flatMap(l=>events(l,t)).filter(p=>p.fade>.5&&Math.hypot(p.x,p.z)<52);
+    for(const g of routes)visitPedestrians(g,t,0,p=>{
+      if(p.fade<.5||Math.hypot(p.x,p.z)>41)return;
+      visits++;
+      for(const v of cars){
+        const x=p.x-v.x,z=p.z-v.z,m=models[v.type];
+        assert.ok(Math.abs(v.dx*x+v.dz*z)>m.length*.5+.1||Math.abs(v.dz*x-v.dx*z)>m.width*.5+.1);
+      }
+    });
+  }
+  assert.ok(visits>100);
+}
 const block={x:44,z:28,walls:[34,17,54,17],h:25,lo:3,hi:28,type:OFFICE,seed:.44};
 const front=frontage(block,network);
 assert.ok(front.nz<-.99&&front.length===20);

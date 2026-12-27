@@ -46,6 +46,7 @@ function laneShape(road,dir,index){
 
 function gatesFor(road,dir,{arc,length}) {
   const gates=[];
+  let enter=0,exit=length;
   const pt={};
   for(const {s,j} of road.marks) {
     if(!j.signal)continue;
@@ -54,12 +55,16 @@ function gatesFor(road,dir,{arc,length}) {
     const width=main?j.minor:j.major;
     const t=s/road.step,i=Math.min(road.count-1,Math.floor(t));
     const d=arc[i]+(arc[i+1]-arc[i])*(t-i);
-    const line=(dir>0?d:length-d)-stopLine(width)-4.23;
-    if(line<23 || line>length-18)continue;
-    gates.push({line,width,center:dir>0?d:length-d,offset:phaseOffset(j,main),j});
+    const center=dir>0?d:length-d;
+    const line=center-stopLine(width)-4.23;
+    // 区間の境界が交差点の中にあり停止位置を取れないときは、車体が
+    // 横断歩道を外れた位置で走り始め、次の停止線までに走行を終える。
+    if(line<23)enter=Math.max(enter,center+width*.5+8.7);
+    else if(line>length-18)exit=Math.min(exit,line);
+    else gates.push({line,width,center,offset:phaseOffset(j,main),j});
   }
   if(dir<0)gates.reverse();
-  return gates;
+  return {gates,enter,exit};
 }
 
 // 軽・乗用車・タクシーに加え、幅のある道の歩道寄りには路線バスも。
@@ -74,7 +79,7 @@ export function vehicleType(road,index,r,radius=Infinity){
 
 function schedule(road,dir,index,seed,local) {
   const shape=laneShape(road,dir,index);
-  const gates=gatesFor(road,dir,shape);
+  const {gates,enter,exit}=gatesFor(road,dir,shape);
   const main=road.width>=12,alley=road.width<5.5;
   const speed=(alley?4.7:main?9.4:7.1)+2.1*seed-index*.68;
   const brakeTime=speed/(4.05+1.13*randomAt(seed,48)-index*.23);
@@ -129,7 +134,7 @@ function schedule(road,dir,index,seed,local) {
       t.start+=stop.end-stop.begin;
     }
   }
-  return {road,dir,index,seed,gates,speed,brakeTime,trips,...shape};
+  return {road,dir,index,seed,gates,enter,exit,speed,brakeTime,trips,...shape};
 }
 
 export function makeTraffic(network) {
@@ -207,7 +212,7 @@ export function placeCar(lane,s,out={}) {
 }
 
 export function visitLane(lane,time,visit,scratch={}) {
-  const {length,trips,seed}=lane;
+  const {enter,exit,trips,seed}=lane;
   for(let i=0;i<trips.length;i++){
     const trip=trips[i];
     let cycle=Math.floor((time-trip.start)/CYCLE);
@@ -223,7 +228,7 @@ export function visitLane(lane,time,visit,scratch={}) {
       }
       p.seed=randomAt(seed+i*13,cycle+8);
       p.type=trip.type;
-      p.fade=clamp(Math.min(p.s,(turn?.distance??length)-p.s)/18,0,1);
+      p.fade=clamp(Math.min(p.s-enter,(turn?.distance??exit)-p.s)/18,0,1);
       visit(p,lane);
     }
   }

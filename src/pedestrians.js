@@ -68,6 +68,40 @@ function walkSidewalk(g,time,night,visit,p){
   }
 }
 
+// 斜交する道路では横断歩道の端が隣の車道に掛かることがある。
+// 交差方向の走行帯から離れた白線の内側と、次の路地までの歩道を探す。
+function crossingSpace(net,r,at,dir,base,reach) {
+  const {x,z}=base,dx=dir*base.dx,dz=dir*base.dz;
+  function blocked(x,z){
+    const near=net.nearest(x,z,14,r.id);
+    if(!near)return false;
+    return near.distance<curb(net.roads[near.edge.route])+.15;
+  }
+  let inner=-1.26;
+  for(;inner<1.46;inner+=.45){
+    let open=true;
+    for(let i=-5;i<=5;i++){
+      const b=reach*i/5;
+      if(blocked(x+inner*dx+b*dz,z+inner*dz-b*dx)){
+        open=false;
+        break;
+      }
+    }
+    if(open)break;
+  }
+  if(inner>1.46)return;
+  let length=Math.min(22,dir>0?r.length-at-1:at-1);
+  const p={};
+  for(let d=3;d<=length;d+=2.5){
+    sampleRoad(r,at+dir*d,p);
+    if(blocked(p.x+p.dz*reach,p.z-p.dx*reach)||blocked(p.x-p.dz*reach,p.z+p.dx*reach)){
+      length=d-1.5;
+      break;
+    }
+  }
+  if(length>=4)return {inner,length};
+}
+
 // 横断歩道の両端から、各人の歩幅と待ち時間に合わせて歩く。行列と同じく
 // 任意の時刻で評価できる。横断が終わるまでは直交する車に青信号を出さない。
 export function pedestrianRoutes(network,mask,compact){
@@ -96,8 +130,10 @@ export function pedestrianRoutes(network,mask,compact){
         const seed=randomAt(x,z),crowd=w>18?5:w>12?3:2;
         const ppl=Math.floor(.88+seed*crowd*1.71);
         if(!ppl)continue;
+        const space=crossingSpace(network,r,at,dir,point,reach+Math.min(.88,room*.53));
+        if(!space)continue;
         const passengers=[];
-        for(let i=0;i<ppl;i++){
+        for(let i=0;i<Math.min(ppl,Math.ceil((1.54-space.inner)*3));i++){
           const u=randomAt(seed*10,i*7+11);
           const lane=i%2?1:-1;
           const row=Math.floor(i/4);
@@ -106,14 +142,15 @@ export function pedestrianRoutes(network,mask,compact){
           const cross=2*halfWidth/speed;
           const start=.49+Math.min(GREEN-cross-2.3,i*.63+u*1.3);
           const wait=Math.min(13,randomAt(u,8)*20);
-          const limit=Math.min(22,dir>0?r.length-at-1:at-1,(CYCLE-cross-wait-3)*speed*.5);
+          const limit=Math.min(space.length,(CYCLE-cross-wait-3)*speed*.5);
           if(limit<4)continue;
           const paint=outfits[Math.floor(randomAt(u,9)*outfits.length)];
-          passengers.push({u,lane,halfWidth,speed,start,wait,cross,limit,paint,
-            stripe:lane*(.32+(i%4>=2?.72:0)+u*.18)});
+          const shift=lane*(.32+(i%4>=2?.72:0)+u*.18);
+          const stripe=space.inner+(1.26+shift)*Math.max(0,1.26-space.inner)/2.52;
+          passengers.push({u,lane,halfWidth,speed,start,wait,cross,limit,paint,stripe});
         }
         if(passengers.length)groups.push({x,z,y:SEA_Y+altitude-drop(x,z),dx,dz,passengers,
-          offset:phaseOffset(j,!main)});
+          track:r,at,dir,offset:phaseOffset(j,!main)});
       }
     }
   }
@@ -122,7 +159,7 @@ export function pedestrianRoutes(network,mask,compact){
 
 export function visitPedestrians(group,time,night,visit,p={}) {
   if(group.road)return walkSidewalk(group,time,night,visit,p);
-  const {x,z,dx,dz,offset}=group;
+  const {track,at,dir,offset}=group;
   for(const person of group.passengers){
     const {u,lane,halfWidth,speed,start,wait,cross,limit,paint,stripe}=person;
     if(u>1.-.49*night)continue;
@@ -132,8 +169,11 @@ export function visitPedestrians(group,time,night,visit,p={}) {
     const before=Math.max(0,-t-wait)*speed,after=Math.max(0,t-cross)*speed;
     const waiting=t>=-wait&&t<0;
     const walk=before>0?-before:Math.min(t*speed,2*halfWidth)+after;
-    const a=stripe+before+after,b=lane*(Math.min(Math.max(t,0),cross)*speed-halfWidth);
-    p.x=x+a*dx+b*dz;p.z=z+a*dz-b*dx;
+    // 渡る前後は交差点の接線を延長せず、曲がりくねる歩道に沿って進む。
+    const b=lane*(Math.min(Math.max(t,0),cross)*speed-halfWidth);
+    sampleRoad(track,at+dir*(before+after),p);
+    const dx=dir*p.dx,dz=dir*p.dz;
+    p.x+=stripe*dx+b*dz;p.z+=stripe*dz-b*dx;
     // 角では方向転換。停止中は脚の振りを止める。
     const angle=Math.min(1,Math.max(before,after)*1.15)*Math.PI*.5;
     const f=Math.sign(after-before)*Math.sin(angle),r=lane*Math.cos(angle);
