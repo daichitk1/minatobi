@@ -7,6 +7,8 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/u
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   page.setDefaultTimeout(12000);
+  // 単体版は音声も含めて転送する。初回ナビゲーションだけ、同時収録中の負荷を見込む。
+  page.setDefaultNavigationTimeout(60000);
   const entry='http://127.0.0.1:4394/';
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));

@@ -20,6 +20,8 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{ if(/^https?:/.test(r.url()) && r.resourceType()!=='document') downloads.push(r.url()); });
   page.setDefaultTimeout(20000);
+  // 全国の音声を含む単体版の読み込みと、操作の待ち時間を分ける。
+  page.setDefaultNavigationTimeout(60000);
   for(const file of ['minatobi-heli-yokohama.html?city=all','minatobi-japan.html']){
     await page.goto(base+file);
     await page.waitForSelector('.directory #results');
