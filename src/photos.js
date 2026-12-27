@@ -8,4 +8,4 @@ import fukuoka from './assets/fukuoka.webp';
 import sumida from './assets/sumida.webp';
 
 export const photos = {yokohama, tokyo, osaka, sapporo, kyoto, fukuoka, sumida};
-export const light = {yokohama:'dusk',tokyo:'dusk',osaka:'night',sapporo:'day',kyoto:'morning',fukuoka:'dusk',sumida:'morning'};
+export const light = {yokohama:'dusk',tokyo:'dusk',osaka:'night',sapporo:'day',kyoto:'morning',fukuoka:'dusk',sumida:'day'};

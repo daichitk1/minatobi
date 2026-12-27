@@ -1,5 +1,5 @@
-import { Color, CubeCamera, HalfFloatType, LinearMipmapLinearFilter, LinearFilter, Matrix4, Mesh, NoToneMapping, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Euler, Scene, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, Data3DTexture, RedFormat, UnsignedByteType, NearestFilter, RepeatWrapping, MathUtils, Raycaster, SRGBColorSpace, DataTexture } from 'three';
-import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, Pass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
+import { AdditiveBlending, Color, CubeCamera, HalfFloatType, LinearMipmapLinearFilter, LinearFilter, Matrix4, Mesh, NoToneMapping, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Euler, Scene, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, Data3DTexture, RedFormat, UnsignedByteType, NearestFilter, RepeatWrapping, MathUtils, Raycaster, SRGBColorSpace, DataTexture } from 'three';
+import { BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, Pass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { AerialPerspectiveEffect, getECIToECEFRotationMatrix, getMoonDirectionECEF, getSunDirectionECEF, PrecomputedTexturesGenerator, SkyLightProbe, SkyMaterial, StarsGeometry, StarsMaterial, SunDirectionalLight } from '@takram/three-atmosphere';
 import { CloudLayers, CloudsEffect, CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from '@takram/three-clouds';
 import starsBin from 'virtual:stars';
@@ -7,15 +7,20 @@ import { current, regional } from './destinations.js';
 import { ORIGIN, PAD, QUALITY, SEA_Y } from './config.js';
 import { ecefToWorld, worldToECEF, toLocal, drop } from './geo.js';
 import { createBuildingSystem } from './buildings.js';
+import { CityLightPass } from './cityLight.js';
+import { cityPhoto } from './cityPhoto.js';
+import { cityStreets, addStreetLights } from './streets.js';
+import { plantTrees } from './trees.js';
 import { groundMaterial, loadWaterMask } from './ground.js';
 import { Water } from './water.js';
 import { createPad, createWheel } from './extras.js';
 import { createCabin } from './cabin.js';
 import { createTiles } from './tiles.js';
 import { HeliAudio } from './audio.js';
-import { BASE_TIME, PLANS, TIMES, WEATHER, clock, eye, gaze, makePose, noise, pose } from './flight.js';
+import { BASE_TIME, PLANS, TIMES, WEATHER, clock, eye, gaze, makePose, noise, pose, titleView, viewpoints } from './flight.js';
 import { guideFor, speaking, mouthAt, roundingAt } from './guide.js';
 import { interfaceFor } from './ui.js';
+import { light } from './photos.js';
 import { weatherEffect } from './weather.js';
 
 const { smoothstep: ss, lerp, clamp } = MathUtils, D = Math.PI / 180, $ = id => document.getElementById(id), q$ = new URLSearchParams(location.search);
@@ -36,7 +41,9 @@ function guess() {
 }
 const requestedQuality = q$.get('q') || store?.q;
 const qName = Object.hasOwn(QUALITY, requestedQuality) ? requestedQuality : guess();
-const Q = QUALITY[qName];
+const compact=qName==='low' && (navigator.connection?.saveData || navigator.deviceMemory<=4 ||
+  (matchMedia('(pointer: coarse)').matches && !navigator.deviceMemory));
+const Q = compact ? {...QUALITY.low,compact:true,photoTiles:9,cityDepth:1536,lru:5.5e8,texK:.157,pr:.90} : QUALITY[qName];
 function fail(msg, detail) { app.audio?.silence(); $('fail').hidden = false; $('failMsg').textContent = msg; $('failDetail').textContent = detail || ''; app.state = 'fail'; }
 
 $('reload').onclick=()=>location.reload();
@@ -56,20 +63,38 @@ const blank = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank
 const cubeRT = new WebGLCubeRenderTarget(64, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
 const shared = { px, amb, sunW, sunCol, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), uniforms: { uTime: { value: 0 }, uGlow: { value: 0 }, uNight: { value: 0 }, uInvE: { value: 1 }, uCam: { value: V() }, uSkyCube: { value: cubeRT.texture }, uMask: { value: blank }, uMaskXf: { value: new Vector4(0, .5, 0, .5) }, uSeaY: { value: SEA_Y } } };
 const Uni = shared.uniforms;
+Uni.uPhoto = {value:blank};
+Uni.uPhotoGrid = {value:new Vector4()};
+Uni.uClosePhoto = {value:blank};
+Uni.uCloseGrid = {value:[new Vector4(),new Vector4()]};
+Uni.uStreets = {value:blank};
+Uni.uStreetGrid = {value:new Vector4()};
+app.detailPending = true;
+app.detailStats = {};
+const detail=(name,load)=>load(shared,Q,renderer.capabilities.maxTextureSize)
+  .then(result=>{app.detailStats[name]=result;})
+  .catch(e=>console.warn('補助データを省略しました。',name,e));
+const details=Promise.all([detail('photo',cityPhoto),detail('streets',cityStreets)]);
 Uni.uFarMask = { value: blank };
 Uni.uFarMaskXf = { value: new Vector4(0,.5,0,.5) };
 for (const k of ['uWind','uCloud','uRain','uDay','uDeep']) Uni[k]={value:0};
 
 // ---- 場面 ----
 const world = new Scene(), camera = new PerspectiveCamera(55, 16 / 9, 1, 200000);
-const buildings = createBuildingSystem(shared); world.add(buildings.lights.points);
+const cityLight = new CityLightPass(world,shared,Math.min(Q.cityDepth,renderer.capabilities.maxTextureSize));
+const buildings = createBuildingSystem(shared,Q); world.add(buildings.lights.points);
+app.detailStats.architecture=buildings.stats;
+Uni.uSunW=sunW;
 const wheel = regional ? null : createWheel(shared), pad = createPad(shared,buildings), water = new Water(shared); water.scale = Q.refl; world.add(pad, water.mesh); if (wheel) world.add(wheel);
 const sun = new SunDirectionalLight(), skyLight = new SkyLightProbe();
 for (const o of [sun, skyLight]) { o.worldToECEFMatrix.copy(worldToECEF); o.layers.enable(1); }
 sun.target.position.set(0, 200, 0); skyLight.position.set(0, 200, 0); sun.distance = 1000; world.add(sun, sun.target, skyLight);
 const skyMat = new SkyMaterial(); skyMat.worldToECEFMatrix.copy(worldToECEF);
 const sky = new Mesh(new PlaneGeometry(2, 2), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; world.add(sky);
-const starMat = new StarsMaterial({ pointSize: 1.3, intensity: 1 }); starMat.worldToECEFMatrix.copy(worldToECEF);
+// 夜空の地明かりを上書きせず、星の光だけを重ねる。
+const starMat = new StarsMaterial({ pointSize: 1.3, intensity: 1, background:false });
+starMat.worldToECEFMatrix.copy(worldToECEF);
+starMat.transparent=true;starMat.depthWrite=false;starMat.blending=AdditiveBlending;
 const stars = new Points(new StarsGeometry(starsBin.slice().buffer), starMat); stars.frustumCulled = false; stars.renderOrder = -9; stars.matrixAutoUpdate = false; world.add(stars);
 const cubeScene = new Scene(), cubeSky = new SkyMaterial({ sun: false, moon: false }); cubeSky.worldToECEFMatrix.copy(worldToECEF); cubeSky.sun = false; cubeSky.moon = false; cubeSky.groundAlbedo.set(.04, .05, .06);
 const cubeQuad = new Mesh(new PlaneGeometry(2, 2), cubeSky); cubeQuad.frustumCulled = false; cubeScene.add(cubeQuad); const cubeCam = new CubeCamera(.1, 1e6, cubeRT); cubeCam.position.set(0, 200, 0); cubeCam.updateMatrixWorld();
@@ -92,6 +117,26 @@ class Clean extends Effect {
 }
 class Grade extends Effect { constructor() { super('Grade', `uniform float uT; float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   void mainImage(const in vec4 c,const in vec2 uv,out vec4 o){ vec3 x=c.rgb; float l=dot(x,vec3(.2126,.7152,.0722)); x=mix(vec3(l),x,1.14); x=mix(x,x*x*(3.-2.*x),.20); vec2 q=uv-.5; x*=1.-dot(q,q)*.42; x+=(hh(gl_FragCoord.xy+fract(uT)*97.)-.5)*(.0012+.004*sqrt(max(l,0.))); o=vec4(max(x,0.),c.a); }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['uT', { value: 0 }]]) }); } update() { this.uniforms.get('uT').value = Uni.uTime.value; } }
+// アンチエイリアス後に弱く残る輪郭のぼけを戻す。暗い空や点光源は強調しない。
+class Clarity extends Effect {
+  constructor() {
+    super('Clarity', `
+      uniform float uDay;
+      void mainImage(const in vec4 c,const in vec2 uv,out vec4 o) {
+        vec2 dx=vec2(texelSize.x,0.), dy=vec2(0.,texelSize.y);
+        vec3 a=texture2D(inputBuffer,uv+dx).rgb, b=texture2D(inputBuffer,uv-dx).rgb;
+        vec3 d=texture2D(inputBuffer,uv+dy).rgb, e=texture2D(inputBuffer,uv-dy).rgb;
+        vec3 low=min(min(a,b),min(d,e)), high=max(max(a,b),max(d,e));
+        vec3 edge=c.rgb-.25*(a+b+d+e);
+        vec3 limit=.34*min(c.rgb,1.-c.rgb);
+        vec3 corrected=clamp(edge,-limit,limit);
+        vec3 color=c.rgb+mix(.14,.53,uDay)*corrected;
+        o=vec4(clamp(color,min(low,c.rgb)*.85,max(high,c.rgb)*1.14),c.a);
+      }
+    `, {attributes:EffectAttribute.CONVOLUTION,blendFunction:BlendFunction.SRC,
+      uniforms:new Map([['uDay',Uni.uDay]])});
+  }
+}
 const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType, multisampling: Q.msaa, depthBuffer: true });
 const aerial = new AerialPerspectiveEffect(camera); aerial.worldToECEFMatrix.copy(worldToECEF);
 let clouds = null;
@@ -110,14 +155,53 @@ if (Q.clouds && !q$.has('noclouds')) {
 function blueish() { const w = 128, d = 64, a = new Uint8Array(w * w * d); let k = 0; for (let z = 0; z < d; z++) for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const g = (52.9829189 * ((.06711056 * x + .00583715 * y) % 1)) % 1; a[k++] = ((g + z * .61803398875) % 1) * 255; } const t = new Data3DTexture(a, w, w, d); t.format = RedFormat; t.type = UnsignedByteType; t.minFilter = t.magFilter = NearestFilter; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.needsUpdate = true; return t; }
 const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: .4, intensity: .55, radius: .62, levels: 7 });
 const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade = new Grade();
-composer.addPass(new RenderPass(world, camera)); composer.addPass(clouds ? new EffectPass(camera, aerial, clouds) : new EffectPass(camera, aerial)); composer.addPass(new EffectPass(camera, weatherEffect(camera, Uni, !!clouds)));
+// 水面に映す建物も影用の深度テクスチャを参照する。初回からこの順序で描き、
+// 反射のパスだけが未初期化の sampler2DShadow を使うのを防ぐ。
+class ReflectionPass extends Pass {
+  constructor(){super('WaterReflection');this.needsSwap=false;}
+  render(renderer){
+    const deck=pad.visible;
+    water.mesh.visible=sky.visible=stars.visible=pad.visible=false;
+    try {
+      water.renderReflection(renderer,world,camera);
+    } finally {
+      water.mesh.visible=sky.visible=true;
+      stars.visible=app.starsOn;
+      pad.visible=deck;
+    }
+  }
+}
+composer.addPass(cityLight);
+composer.addPass(new ReflectionPass());
+composer.addPass(new RenderPass(world, camera));
+composer.addPass(clouds ? new EffectPass(camera, aerial, clouds) : new EffectPass(camera, aerial));
+composer.addPass(new EffectPass(camera, weatherEffect(camera, Uni, !!clouds, compact)));
 const cabPass = new CabinPass(); composer.addPass(cabPass); composer.addPass(new EffectPass(camera, new Clean())); composer.addPass(new EffectPass(camera, bloom, tone, grade)); composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
+composer.addPass(new EffectPass(camera,new Clarity()));
 
 // ---- 地図データ ----
 const gmat = groundMaterial(shared); let blds = 0; const failed = new Set();
 const waterMask = loadWaterMask();
+Promise.all([details,waterMask])
+  .then(([,mask])=>{
+    app.detailStats.trees=plantTrees(world,shared,mask,Q);
+    app.detailStats.lamps=addStreetLights(world,shared,mask);
+    cityLight.invalidate();
+  })
+  .catch(e=>console.warn('緑地の補景を省略しました。',e))
+  .finally(()=>{app.detailPending=false;});
 const tiles = createTiles({ waterMask, quality: Q, renderer, buildings, groundMat: gmat, onMeta: (_, n) => { blds += n; }, onError: (id, e, need) => { failed.add(id); console.warn('読み込み失敗', id, e); if (need) fail('PLATEAUの配信サーバーに接続できませんでした。', 'ファイルをPCに保存し、Chrome か Edge で直接開いてください。会社や学校の回線では接続が止められていることがあります。'); } });
-for (const s of tiles.sets) world.add(s.t.group);
+app.detailStats.focus=tiles.focus;
+for (const s of tiles.sets) {
+  world.add(s.t.group);
+  if(s.id!=='terrain'){
+    s.t.addEventListener('tile-visibility-change',e=>{
+      cityLight.invalidate();
+      buildings.lights.show(e.scene,e.visible);
+    });
+    s.t.addEventListener('dispose-model',e=>buildings.lights.show(e.scene,false));
+  }
+}
 let mask = null;
 waterMask.then(m => {
   if (!m.ok && !regional) return fail('国土地理院の標高データを取得できませんでした。','回線を確認して、もう一度お試しください。');
@@ -135,7 +219,7 @@ waterMask.then(m => {
 const gen = new PrecomputedTexturesGenerator(renderer); let atmo = false;
 gen.update().then(tx => { for (const m of [skyMat, cubeSky, starMat, aerial]) Object.assign(m, tx); if (clouds) Object.assign(clouds, tx); sun.transmittanceTexture = tx.transmittanceTexture; skyLight.irradianceTexture = tx.irradianceTexture; atmo = true; }).catch(e => fail('空の計算に失敗しました。', String(e)));
 const sunE = V(), moonE = V(), rot = new Matrix4(), up = V(0, 1, 0), tmp = V(), tmpC = V();
-const EXPO = [[30, 1.87], [16, 2.75], [9, 3.85], [5, 6], [3, 9], [1.4, 13], [.4, 20], [-.8, 34], [-1.8, 54], [-2.8, 86], [-4, 150], [-5.5, 280], [-7.5, 520], [-10, 800]];
+const EXPO = [[30, 2.36], [16, 3.04], [9, 3.85], [5, 6], [3, 9], [1.4, 13], [.4, 20], [-.8, 34], [-1.8, 54], [-2.8, 86], [-4, 150], [-5.5, 280], [-7.5, 520], [-10, 800]];
 function exposure(a) { if (a >= EXPO[0][0]) return EXPO[0][1]; for (let i = 0; i < EXPO.length - 1; i++) { const p = EXPO[i], q = EXPO[i + 1]; if (a <= p[0] && a >= q[0]) return Math.exp(lerp(Math.log(p[1]), Math.log(q[1]), (p[0] - a) / (p[0] - q[0]))); } return EXPO.at(-1)[1]; }
 let lastSky = -1e9; const tmpK = new Color();
 function updateSky(ms) {
@@ -155,7 +239,8 @@ function updateSky(ms) {
   renderer.toneMappingExposure = E; Uni.uInvE.value = 1 / E; bloom.luminanceMaterial.threshold = 1.15 / E; bloom.luminanceMaterial.smoothing = .5 / E;
   Uni.uNight.value = n;
   Uni.uGlow.value = (.20 + .72*n + .085*cloud) * (1 - .92*Uni.uDay.value) / E;
-  starMat.intensity = ss(-alt, 4.2, 9) * (1-cloud);
+  const cityGlare=ss(app.detailStats.lamps||0,200,2900);
+  starMat.intensity = ss(-alt,4.2,9)*(1-cloud)*(1.-.82*cityGlare);
   stars.visible = app.starsOn = alt < -4.2 && cloud < 1;
   if (Math.abs(ms - lastSky) > 9000) { lastSky = ms; const p = renderer.toneMapping; cubeCam.update(renderer, cubeScene); renderer.toneMapping = p; }
 }
@@ -187,7 +272,7 @@ function frame(t, dt) {
   // 主ローター由来の細かい揺れ（毎秒約20回）と、ゆったりした揺れ
   // 左窓から見下ろす時は、少し左に寄って窓枠をよける。
   const lean=ss(-yaw, 18*D, 48*D)*inside;
-  const bridge=plan.id==='bridge' && app.gazeAuto && app.state==='fly';
+  const bridge=plan.id==='bridge' && app.gazeAuto && (app.state==='fly'||app.state==='scene');
   const front=bridge ? ss(f,55,68)*(1-ss(f,80,86)) : 0;
   const side=bridge ? ss(f,84,93)*(1-ss(f,94,103)) : 0;
   eyeL.x += .052*Math.sin(yaw)*inside + .058*front - Math.max(.139*lean,.111*side);
@@ -205,14 +290,18 @@ function frame(t, dt) {
     gq.multiply(headTilt.setFromAxisAngle(zAxis,counter*.66*heli.airborne));
   }
   camera.position.copy(eyeL).applyQuaternion(heli.quat).add(heli.pos); camera.quaternion.copy(heli.quat).multiply(gq);
-  if (app.state==='title') {
-    const [az,pitch] = regional
-      ? [Math.atan2(-heli.pos.x,heli.pos.z)/D, -Math.min(26, Math.atan2(current.alt-current.deck+30,current.radius)/D+3)]
-      : {city:[288,-8.5],park:[258,-13],bridge:[103,-15]}[plan.id];
+  let fov=55-look.zoom;
+  if(app.state==='title' && regional){
+    const view=titleView(plan,camera.position,camera.aspect);
+    camera.rotation.set(view.elevation,-view.azimuth,0,'YXZ');
+    fov=view.fov;
+  } else if (app.state==='title') {
+    const [az,pitch] = {city:[288,-8.5],park:[258,-13],bridge:[103,-15]}[plan.id];
     const portrait=ss(1-camera.aspect,0,.46);
     camera.rotation.set(lerp(pitch,-17.5,portrait)*D,(-az+7*portrait)*D,0,'YXZ');
+    fov=49;
   }
-  const agl = Math.max(.4, camera.position.y - (regional ? PAD.y : SEA_Y+3)); camera.near = clamp(agl * .09, .5, 22); camera.fov = cabCam.fov = app.state==='title' ? 49 : 55 - look.zoom; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  const agl = Math.max(.4, camera.position.y - (regional ? PAD.y : SEA_Y+3)); camera.near = clamp(agl * .09, .5, 22); camera.fov = cabCam.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   cabCam.position.copy(eyeL); cabCam.quaternion.copy(gq); cabCam.updateProjectionMatrix(); cabCam.updateMatrixWorld();
   Uni.uTime.value = rt; Uni.uCam.value.copy(camera.position); updateSky(app.clockMs ?? clock(f,plan,app.choice.time));
   wheel?.userData.tick(rt); pad.userData.shadow.material.uniforms.uA.value = 1 - ss(heli.abovePad, 1, 10); pad.userData.shadow.rotation.y = -heli.heading;
@@ -264,7 +353,7 @@ app.select = options => {
   const prev = app.choice || {};
   const c = app.choice = {
     plan: valid(PLANS, options.plan ?? prev.plan, 'city'),
-    time: valid(TIMES, options.time ?? prev.time, 'dusk'),
+    time: valid(TIMES, options.time ?? prev.time, light[current.key] || 'dusk'),
     weather: valid(WEATHER, options.weather ?? prev.weather, 'clear'),
   };
   if (!app.manual) try { localStorage.setItem('flight',JSON.stringify(c)); } catch {}
@@ -302,10 +391,14 @@ app.render = (t,dt=0) => {
   if(!app.manual && app.state==='fly')syncSound();
   tiles.update(cams(t));
   if (!atmo) return;
+  buildings.lights.update(Uni.uNight.value);
+  if(shared.streetLights)shared.streetLights.visible=Uni.uDay.value<.91;
   cabPass.enabled=app.state!=='title' && !q$.has('nocab');
-  water.mesh.visible=sky.visible=stars.visible=pad.visible=false;
-  water.renderReflection(renderer,world,camera);
-  water.mesh.visible=sky.visible=true; pad.visible=!regional || app.state!=='title'; stars.visible=app.starsOn;
+  // 架空の発着場は搭乗・離着陸のための舞台。遊覧中の実景に架空の高層棟を残さない。
+  const atPad = !regional || (app.state!=='title' && camera.position.distanceToSquared(pad.position)<560*560);
+  if(atPad!==app.padVisible){ cityLight.invalidate(); app.padVisible=atPad; }
+  pad.visible=atPad;
+  stars.visible=app.starsOn;
   renderer.info.reset(); composer.render(dt || 1/60);
 };
 function script(t) {
@@ -397,6 +490,11 @@ app.start=async()=>{
 app.restart=app.start;
 app.home=()=>{
   ++session;
+  if(app.state==='scene'){
+    app.scene=null;
+    updateSceneURL();
+    stable=0;
+  }
   app.state='title'; app.paused=false; app.t=-1; app.time=0;
   app.headset=false; hs=0; app.gazeAuto=true; look.zoom=0;
   padAt=-9; audio.silence(); ui.state();
@@ -414,6 +512,75 @@ addEventListener('visibilitychange',()=>{
   last=performance.now();
   if(app.state==='fly')syncSound();
 });
+// 画像比較や航路図から、機内と同じ視点へ直接移動する。エンジン音、
+// 機内案内、遊覧済みの記録は「搭乗する」を押した本編でのみ開始する。
+function updateSceneURL(){
+  if(app.manual || !/^https?:$/.test(location.protocol))return;
+  const u=new URL(location.href);
+  if(app.scene){
+    for(const [k,v] of Object.entries(app.choice))u.searchParams.set(k,v);
+    u.searchParams.set('view',app.t);
+    u.searchParams.set('zoom',Math.round(look.zoom));
+  } else {
+    u.searchParams.delete('view');
+    u.searchParams.delete('zoom');
+  }
+  try { history.replaceState(history.state,'',u); } catch { /* 埋め込み時は URL を維持 */ }
+}
+app.showScene=(at,zoom=0)=>{
+  if(app.starting || !['title','scene'].includes(app.state))return;
+  const stops=viewpoints(app.plan);
+  const t=Number.isFinite(at) && at>=40 && at<=app.plan.T.end-26 ? at : stops[0][0];
+  const label=stops.find(([time])=>t===time)?.[1] || app.plan.name;
+  const enter=app.state!=='scene';
+  ui.stopSample();
+  app.t=app.time=t;
+  app.state='scene';
+  app.gazeAuto=true;
+  look.zoom=Number.isFinite(zoom)?clamp(zoom,-12,30):0;
+  app.scene={stops,since:performance.now(),idle:0};
+  if(enter)ui.state();
+  $('sceneName').textContent=label;
+  $('sceneTime').textContent=TIMES[app.choice.time].name+'　飛行 '+t+' 秒';
+  $('sceneStatus').textContent='街を読み込み中';
+  $('sceneStatus').hidden=false;
+  updateSceneURL();
+};
+app.stepScene=dir=>{
+  if(!app.scene)return;
+  const times=app.scene.stops.map(([t])=>t);
+  if(dir<0)times.reverse();
+  app.showScene(times.find(t=>(t-app.t)*dir>0)??times[0]);
+};
+function sceneFrame(dt){
+  const s=app.scene, t=app.t;
+  // カメラを止め、タイルの入れ替えと雲の蓄積が落ち着いた後は再描画を休む。
+  const view=[W,H,look.yaw,look.pitch,look.zoom,app.gazeAuto,app.detailPending].join('/');
+  if(view!==s.view){s.view=view;s.idle=0;}
+  const p=tiles.progress();
+  if(s.idle>20 && !p.act)return;
+  const enough=app.captainReady && (regional ? mask : app.maskOk) && tiles.terrain.stats.visible &&
+    tiles.sets.filter(x=>x.need).every(x=>x.t.stats.visible);
+  const status=$('sceneStatus');
+  if(!s.live && (!enough || p.act>6)){
+    frame(t,dt);tiles.update(cams(t));
+    const progress=p.loaded/Math.max(1,p.loaded+p.pending);
+    status.textContent='街を読み込み中　'+Math.min(99,Math.round(progress*100))+'%';
+    if(!enough && performance.now()-s.since>100000 && !p.act){
+      fail('街の3Dデータを読み込めませんでした。','再読み込みするか、別の街をお試しください。');
+    }
+    return;
+  }
+  app.render(t,dt);
+  if(!s.live){
+    s.live=true;
+    $('poster').classList.add('live');
+    status.textContent=$('hint').textContent;
+    setTimeout(()=>{if(s===app.scene)status.hidden=true;},3400);
+  }
+  s.idle=tiles.progress().act || app.detailPending ? 0 : s.idle+1;
+}
+if(!app.manual && q$.has('view'))app.showScene(Number(q$.get('view')),Number(q$.get('zoom')));
 function prepareTitle(dt) {
   app.time+=dt;
   const t=app.preview+Math.sin(app.time*.07)*1.8;
@@ -452,10 +619,12 @@ function loop() {
   if(app.state==='fail' || document.hidden)return;
   if(!atmo){
     // 大気の初期計算と同時に、離陸場と選択中の景色を取得する。
-    frame(app.preview,dt); tiles.update(cams(app.preview));
+    const t=app.state==='scene'?app.t:app.preview;
+    frame(t,dt); tiles.update(cams(t));
     if($('load').textContent!=='空と街を準備中')$('load').textContent='空と街を準備中';
     return;
   }
+  if(app.state==='scene'){sceneFrame(dt);return;}
   if(app.state==='title'){prepareTitle(dt);return;}
   if(app.state!=='fly')return;
   if(!app.paused)app.t=Math.min(app.plan.T.end,app.t+elapsed);

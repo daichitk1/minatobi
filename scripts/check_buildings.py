@@ -13,8 +13,9 @@ import check_tiles
 import konan
 
 # 0.5 秒間の移動距離の半分と、回転翼・座標変換の余裕を含む。単位は m。
-SIDE=21
-ABOVE=10
+# 補景の張り出しは最大1.22m、屋上設備は最大5.4m。屋根ごと上限を取って照合する。
+SIDE=22.5
+ABOVE=16
 
 
 def detailed_bounds(raw,a):
@@ -27,17 +28,22 @@ def detailed_bounds(raw,a):
     glb=28+fj+fb+bj+bb
     json_size=struct.unpack_from('<I',raw,glb+12)[0]
     spec=json.loads(raw[glb+20:glb+20+json_size])
-    if (spec['nodes']!=[{'mesh':0}] or len(spec['meshes'][0]['primitives'])!=1 or
+    if (spec['nodes']!=[{'mesh':0}] or not spec['meshes'][0]['primitives'] or
             'RTC_CENTER' in header or 'CESIUM_RTC' not in spec.get('extensions',{})):
         raise ValueError('座標変換を確認してください')
-    primitive=spec['meshes'][0]['primitives'][0]
-    ext=primitive['extensions']['KHR_draco_mesh_compression']
-    view=spec['bufferViews'][ext['bufferView']]
-    start=glb+28+json_size+view.get('byteOffset',0)
-    mesh=DracoPy.decode(raw[start:start+view['byteLength']])
-    ids=mesh.get_attribute_by_unique_id(ext['attributes']['_BATCHID'])['data'].ravel().astype(int)
+    # 写真付きの面と単色面で primitive が分かれていても棟IDは共通。
+    points=[]
+    batches=[]
+    for primitive in spec['meshes'][0]['primitives']:
+        ext=primitive['extensions']['KHR_draco_mesh_compression']
+        view=spec['bufferViews'][ext['bufferView']]
+        start=glb+28+json_size+view.get('byteOffset',0)
+        mesh=DracoPy.decode(raw[start:start+view['byteLength']])
+        batches.append(mesh.get_attribute_by_unique_id(ext['attributes']['_BATCHID'])['data'].ravel().astype(int))
+        points.append(mesh.points)
+    ids=np.concatenate(batches)
     # Three.js と同じく glTF の上方向を Y から Z にして ECEF に変換。
-    pos=mesh.points[:,[0,2,1]].astype(float)
+    pos=np.concatenate(points)[:,[0,2,1]].astype(float)
     pos[:,1]*=-1
     pos+=spec['extensions']['CESIUM_RTC']['center']
     lat,lon=map(math.radians,(a['lat'],a['lon']))
@@ -78,6 +84,8 @@ def visible_models(k,areas,scenery):
     fixed=[k,*cat.FEATURES.get(k,[])[8:]]
     extra=scenery['views'].get(k,{})
     urls={areas[t]['url'] for t in fixed}
+    if k in scenery.get('balanced',{}):
+        urls.add(scenery['balanced'][k])
     urls.update(areas[t]['simple'] for t in fixed if (t!=k or areas[t].get('glb')) and 'simple' in areas[t])
     urls.update(areas[t].get('simple',areas[t]['url']) for t,_ in extra.get('adjacent',[]))
     if 'bridge' in extra:

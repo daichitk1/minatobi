@@ -39,6 +39,8 @@ h1{font:500 clamp(50px,6vw,104px)/1.32 var(--serif);letter-spacing:.055em;margin
 .map-trigger i:last-child{margin-left:14px;font-size:11px}
 .booking,.arrival,#chart{background:var(--glass);border:1px solid #f1f6ff2b;box-shadow:0 16px 66px #0003;backdrop-filter:blur(24px);border-radius:18px}
 .booking{width:clamp(377px,32vw,466px);flex:none;padding:clamp(22px,2.1vw,34px)}
+#bookingToggle{display:none}
+#bookingOptions{display:contents}
 h2{font-size:22px;font-weight:500;letter-spacing:.07em}
 h3{font-size:14px;letter-spacing:.08em;font-weight:500}
 .row>span{color:var(--dim);font-size:12px;display:flex;align-items:center;gap:5px}
@@ -89,7 +91,34 @@ h3{font-size:14px;letter-spacing:.08em;font-weight:500}
 #cap{display:flex;gap:14px;align-items:center;font-size:clamp(15px,1.42vw,24px);padding:10px 21px;bottom:max(74px,10vh);text-align:left;opacity:0;letter-spacing:.035em}
 #cap span:first-child{font-size:.77em;flex:none;color:var(--lamp);border-right:1px solid #ffffff40;padding-right:14px}
 #chart{position:fixed;width:min(460px,90vw);top:13vh;left:5.5vw;z-index:3;padding:16px 18px;box-shadow:0 6px 44px #0006}
-#chart strong{font-weight:500}#map{margin:8px 0 14px;border-radius:7px;overflow:hidden}#map svg{width:100%}
+#chart strong{font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#map{margin:8px 0 14px;border-radius:7px;overflow:hidden}#map svg{width:100%}
+#closeMap,#openScene{flex-shrink:0}
+#openScene{margin-left:auto;color:var(--lamp);padding:4px 11px;border-radius:7px;font-size:13px}
+#sceneTools{position:fixed;inset:0;pointer-events:none;padding-top:env(safe-area-inset-top)}
+#sceneTools button{pointer-events:auto}
+#sceneTools .tracker{display:flex;align-items:center;padding:0 10px;gap:3px}
+#sceneTools nav button{width:43px;min-height:43px;border-radius:6px;font-size:18px}
+#sceneTools #closeScene{padding-right:15px}
+#sceneTools #closeScene:hover{background:var(--glass)}
+#closeScene i,#prevScene .ico{transform:rotate(180deg)}
+#sceneStatus,#sceneStops{position:absolute;left:50%;transform:translateX(-50%);text-align:center}
+#sceneStatus{top:calc(81px + env(safe-area-inset-top));border-radius:8px;padding:7px 15px;background:#091726cb;font-size:13px;width:max-content;max-width:90vw}
+#sceneStops{bottom:calc(59px + env(safe-area-inset-bottom));width:max-content;max-width:94vw}
+#sceneStops>div{padding:7px 9px;min-width:122px}
+#sceneStops button{flex-shrink:0}
+#sceneStops strong,#sceneStops small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sceneStops strong{font-weight:500;font-size:15px}
+#sceneStops small{color:var(--dim);font-size:12px}
+@media(max-width:780px){
+ #sceneTools .tracker{padding:0 3px;gap:0}
+ #sceneStops{bottom:calc(83px + env(safe-area-inset-bottom))}
+ #sceneStops strong{font-size:13px}
+ #sceneStatus{top:calc(66px + env(safe-area-inset-top))}
+}
+@media(max-height:490px) and (orientation:landscape){
+ #sceneStops{bottom:calc(46px + env(safe-area-inset-bottom))}
+ #openScene{font-size:12px;padding-inline:7px}
+}
 .map-bottom{color:var(--dim);font-size:13px}
 #end,#fail{display:grid;place-content:center;padding:20px;background:#05091270}
 .arrival{padding:36px;width:min(425px,91vw);text-align:center}
@@ -250,11 +279,14 @@ h3{font-size:14px;letter-spacing:.08em;font-weight:500}
 .regional #poster::after{content:"";position:absolute;inset:0;background:linear-gradient(155deg,#133d5999,transparent 45%,#06152899)}
 .regional #poster[data-light=dusk]::after{background:linear-gradient(170deg,#fc9a5b78,#32274147 46%,#0c1528aa)}
 .regional #poster[data-light=night]::after{background:linear-gradient(172deg,#142a52b3,#050d21c4)}
-.regional #title{background:linear-gradient(0deg,#06111fd9,transparent 68%),linear-gradient(90deg,#08111c47,transparent 70%)}
+.regional #title{background:
+  radial-gradient(ellipse 51% 46% at 10% 78%,#050d19ba,#050e1a78 54%,transparent 100%),
+  linear-gradient(0deg,#06111fac,transparent 28%),linear-gradient(180deg,#09142745,transparent 18%)}
 .regional .plan.onward:before{border:0;content:"↗";height:auto;color:#b5c6d6;font-size:16px}
 .regional .plan.onward em{color:#d4dded}
 .long-name h1{font-size:clamp(32px,4.6vw,80px)}
 @media(max-width:800px){
+ .regional #title{background:linear-gradient(0deg,#06111f96 38%,transparent 75%),linear-gradient(180deg,#06111f40,transparent 18%)}
  #choose{height:34px;margin-right:8px;padding:0 10px;gap:5px;font-size:13px}
  #choose i:last-child,.brand span+span{display:none}
  #atlas{padding:14px;width:96vw;height:92dvh;border-radius:14px}
@@ -311,6 +343,37 @@ h3{font-size:14px;letter-spacing:.08em;font-weight:500}
  .regional .plans{margin-block:5px 6px}
  .regional .plan{padding-block:5px}
  #cred{padding-block:4px;line-height:1.3}
+}
+/* 縦画面は街の見える中央を空ける。条件の確認、変更と搭乗は下端の同じ欄で行う。 */
+@media(max-width:800px) and (orientation:portrait){
+ body:not(.directory) #title{
+   background:linear-gradient(180deg,#06111f86,rgba(4,12,24,.34) 15%,transparent 31%,transparent 54%,#06111f99 88%);
+ }
+ body:not(.directory) #poster{background-position:center}
+ #poster.scenery{background-size:auto 81%;background-position:center;
+   mask-image:linear-gradient(transparent 9.6%,black 19%,black 77%,transparent 90.4%)}
+ .welcome{justify-content:space-between;padding-top:clamp(7px,1.6vh,15px)}
+ .booking{padding-top:6px;padding-bottom:12px}
+ #bookingToggle{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;white-space:nowrap;color:#fff8e9;font-size:13px}
+ #chosenConditions{display:flex;align-items:center;gap:6px}
+ #chosenConditions svg{color:var(--lamp)}
+ #chosenDuration{border-left:1px solid var(--line);color:var(--dim);padding-left:9px;margin-left:2px;font-size:12px}
+ #changeOptions{margin-left:auto;color:var(--lamp);font-size:12px}
+ #bookingToggle>i{transform:rotate(180deg);color:var(--lamp)}
+ #bookingToggle[aria-expanded=true]>i{transform:none}
+ #bookingToggle[aria-expanded=false]+#bookingOptions,#bookingOptions>.row:first-child{display:none}
+ #bookingOptions .plans{margin-top:2px}
+ #summary{text-shadow:0 1px 3px #06111f,0 1px 9px #06111f}
+}
+@media(max-height:710px) and (max-width:800px) and (orientation:portrait){
+ .welcome{padding-top:4px}
+ .booking{padding-top:1px;padding-bottom:9px}
+ #bookingToggle{min-height:36px}
+}
+@media(max-width:355px) and (orientation:portrait){
+ #bookingToggle{gap:4px;font-size:12px}
+ #chosenDuration,#changeOptions{font-size:11px}
+ #chosenDuration{padding-left:6px}
 }
 #poster.scenery svg,#poster.scenery::after{display:none}
 .scenic{min-height:96px;justify-content:flex-end;gap:0;background-size:cover;background-position:center;overflow:hidden}

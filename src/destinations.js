@@ -32,7 +32,7 @@ export function nearby(d) {
 export function flightLink(d, choice={}) {
   const u = new URL(location.href);
   u.searchParams.set('city',d.key);
-  for(const param of ['plan','pref','guided','map']) u.searchParams.delete(param);
+  for(const param of ['plan','pref','guided','map','view','zoom']) u.searchParams.delete(param);
   for (const k of ['weather','time']) if (choice[k]) u.searchParams.set(k,choice[k]);
   return u.href;
 }

@@ -6,6 +6,37 @@ import { toLocal } from './geo.js';
 const D = Math.PI / 180;
 const { smoothstep: ss, lerp, clamp } = MathUtils;
 const mixAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+
+// 搭乗前は最初に案内する地点を、右の選択欄と左下の見出しの間に入れる。
+// 大きな塔は頂部まで入るように上端の余白を確保。縦向きでは操作欄の上を使う。
+export function titleView(plan,pos,aspect) {
+  const target=plan.targets[0];
+  const x=target.x-pos.x,z=pos.z-target.z;
+  const range=Math.hypot(x,z);
+  const portrait=ss(1.12-aspect,0,.56);
+  const tower=({sumida:635,shiba:352})[plan.region];
+  const fov=lerp(tower?48:43,tower?65:51,portrait);
+  const scale=Math.tan(fov*D*.5);
+  const pitch=Math.atan2(SEA_Y+target.h-pos.y,range);
+  // 縦画面は見出しと搭乗欄の間に建物を収める。塔は頂部に約2割の余白を残す。
+  const limit=tower?Math.atan2(SEA_Y+tower-pos.y,range)-Math.atan(scale*lerp(.765,.54,portrait)):-Infinity;
+  const elevation=clamp(Math.max(limit,pitch-Math.atan(scale*lerp(tower ? .11 : -.012,.145,portrait))),-1.13,.48);
+  const azimuth=Math.atan2(x,z)+Math.atan(lerp(tower ? .028 : .155,0,portrait)*scale*aspect)*Math.cos(elevation);
+  return {azimuth,elevation,fov};
+}
+// 見どころとその間の市街地。実際の航路上で自動視点が被写体を向く時刻を使う。
+export function viewpoints(plan) {
+  if(plan.targets?.length===2) return [
+    [70,plan.targets[0].label],
+    [Math.round(plan.T.end*.5),plan.name],
+    [Math.round(plan.T.end*.68)+3,plan.targets[1].label],
+  ];
+  return {
+    city:[[74,'みなとみらい'],[91,'大観覧車'],[100,'ランドマークタワー']],
+    park:[[96,'山下公園'],[113,'大さん橋'],[129,'赤レンガ倉庫']],
+    bridge:[[73,'横浜ベイブリッジ'],[142,'みなとみらい'],[191,'大さん橋']],
+  }[plan.id];
+}
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const TAKEOFF = (regional ? current.angle : 212) * D;
 const pad = toLocal(PAD.lon, PAD.lat, 0);

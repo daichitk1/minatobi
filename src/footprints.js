@@ -6,6 +6,7 @@ import { toLocal,worldToECEF,drop } from './geo.js';
 export function cityBlock(bytes, heightAt) {
   const {features}=JSON.parse(new TextDecoder().decode(bytes));
   const positions=[],ids=[];
+  const foundationDepth=3;
   for (const [id,f] of features.entries()) {
     const polygon=f.geometry.coordinates[0].slice(0,-1).map(([lon,lat])=>{
       const p=toLocal(lon,lat,0);
@@ -16,7 +17,7 @@ export function cityBlock(bytes, heightAt) {
     const floor=SEA_Y+(Number.isFinite(ground)?ground:f.properties.ele)-drop(center.x,center.y);
     const roof=floor+f.properties.height;
     // 坂道の低い側で壁が宙に浮かないよう、地面の下まで壁を延長する。
-    const base=floor-3;
+    const base=floor-foundationDepth;
     const vertex=(v,h)=>{ positions.push(v.x,h,v.y); ids.push(id); };
     for(const [a,b,c] of ShapeUtils.triangulateShape(polygon,[])){
       vertex(polygon[c],roof);vertex(polygon[b],roof);vertex(polygon[a],roof);
@@ -32,6 +33,7 @@ export function cityBlock(bytes, heightAt) {
   geometry.setAttribute('_batchid',new Float32BufferAttribute(ids,1));
   geometry.computeVertexNormals();
   const mesh=new Mesh(geometry);
+  mesh.userData.foundationDepth=foundationDepth;
   mesh.matrixAutoUpdate=false;
   mesh.matrix.copy(worldToECEF);
   return mesh;

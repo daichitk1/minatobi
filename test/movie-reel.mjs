@@ -11,7 +11,8 @@ const frames=path.join(output,'frames');
 const onlyAudio=process.argv.includes('--audio-only');
 const japan=process.argv.includes('--japan');
 const rate=48000, fps=japan?24:30, samples=rate/fps, seconds=japan?45:60;
-const width=japan?1280:1920, height=japan?720:1080;
+const compact=japan && process.env.MOVIE_FULL_HD!=='1';
+const width=compact?1280:1920, height=compact?720:1080;
 const timeline=japan ? flights.map(([dir,,from,to])=>[dir,from,to]) : [
   ['.',0,6.8], ['.',11.2,18.4],
   ['bridge',73.5,79], ['bridge',99.8,105.3],
@@ -32,13 +33,14 @@ for(const [dir,from,to] of timeline){
   const nextFlight=japan && flights.find(([key])=>key===dir);
   const [p,t,w]=japan ? ['city',nextFlight[1],'clear'] : expected[dir];
   if (city!==(japan?dir:undefined) || plan!==p || time!==t || weather!==w ||
+      (japan && (film.zoom??0)!==(nextFlight[5]??0)) ||
       film.fps!==fps || film.width!==width || film.height!==height)
     throw new Error('収録設定が合いません '+dir);
   const a=Math.round(from*fps), b=Math.round(to*fps), start=cursor/fps;
   for(const c of guideFor(route || PLANS[plan],time,weather)){
     if ((from>c.start && from<c.end)||(to>c.start && to<c.end)) throw new Error('台詞の途中です '+c.key);
   }
-  scenes.push({start,from,to,plan,time,weather,...(japan?{route,city,label:nextFlight[4]}:{})});
+  scenes.push({start,from,to,plan,time,weather,...(japan?{route,city,label:nextFlight[4],zoom:film.zoom??0}:{})});
   const first=a*samples, last=b*samples, next=cursor*samples;
   const file=fs.openSync(path.join(root,dir,'cabin.f32le'),'r');
   const cross=cursor?Math.round(rate*.065):0;

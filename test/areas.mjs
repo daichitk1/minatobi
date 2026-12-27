@@ -85,8 +85,8 @@ if (isMainThread) {
 } else {
   globalThis.location={search:'?city='+workerData};
   const { current:d, findCity, nearby }=await import('../src/destinations.js');
-  const { PLANS, pose, makePose, gaze, PARKED_ALT }=await import('../src/flight.js');
-  const { BUILDINGS, SEA_Y }=await import('../src/config.js');
+  const { PLANS, pose, makePose, gaze, PARKED_ALT, titleView, viewpoints }=await import('../src/flight.js');
+  const { BUILDINGS, SEA_Y, buildingsForQuality, QUALITY }=await import('../src/config.js');
   const p=PLANS.city;
   assert.equal(d.code,workerData);
   assert.equal(findCity(d.key),d);
@@ -94,7 +94,34 @@ if (isMainThread) {
   assert.equal(BUILDINGS[0].id,d.code);
   assert.equal(BUILDINGS.length,new Set(BUILDINGS.map(b=>b.id)).size);
   assert.ok(BUILDINGS[0].need && BUILDINGS.slice(1).every(b=>!b.need));
-  for(const b of BUILDINGS)for(const url of [b.url,b.simple].filter(Boolean)){
+  const reduced=buildingsForQuality(QUALITY.low);
+  const mobile=buildingsForQuality({...QUALITY.low,compact:true});
+  assert.deepEqual(buildingsForQuality(QUALITY.medium),BUILDINGS);
+  assert.deepEqual(buildingsForQuality(QUALITY.high),BUILDINGS);
+  const edges=BUILDINGS.filter(b=>b.adjacent && b.level===1);
+  assert.ok(edges.length<=5);
+  for(const [selected,count] of [[reduced,5],[mobile,2]]){
+    const outer=selected.filter(b=>b.distant);
+    assert.ok(outer.length<=count);
+    assert.deepEqual(outer.slice(0,edges.length).map(b=>b.id),edges.slice(0,count).map(b=>b.id));
+    assert.ok(outer.every(b=>b.url.endsWith('lod1/tileset.json')));
+    assert.ok(BUILDINGS.filter(b=>b.need || b.adjacent && b.level===0).every(b=>selected.includes(b)));
+    // 大通公園から見た豊平川対岸の区は、東区や北区が見えても必要。
+    if(d.code==='01101')assert.ok(selected.some(b=>b.id==='01105'));
+  }
+  const background=BUILDINGS.filter(b=>b.distant);
+  assert.ok(background.length<=8);
+  for(const b of background){
+    assert.ok(b.url.includes('lod1/tileset.json') && b.id!==d.code);
+    if(b.glb)assert.equal(b.url,findCity(b.id).simple);
+  }
+  if(BUILDINGS[0].balanced){
+    assert.equal(d.lod,3);
+    assert.match(BUILDINGS[0].balanced,/_lod2\/tileset\.json$/);
+    assert.match(BUILDINGS[0].balanced,new RegExp('[/_]'+d.code+'_'));
+    assert.ok(BUILDINGS[0].balanced.includes('_'+d.year+'_'));
+  }
+  for(const b of BUILDINGS)for(const url of [b.url,b.simple,b.balanced].filter(Boolean)){
     if(b.source==='archive')assert.match(url,/^https:\/\/assets\.cms\.plateau\.reearth\.io\/assets\/.+_op\.zip$/);
     else if(b.source==='osm')assert.equal(url,'https://www.openstreetmap.org/');
     else assert.match(url,/^https:\/\/assets\.cms\.plateau\.reearth\.io\/assets\/.+\/tileset\.json$/);
@@ -103,6 +130,28 @@ if (isMainThread) {
   assert.ok(p.length>5000 && p.length<8700 && p.speed<50 && p.alt>PARKED_ALT);
   assert.equal(p.targets.length,2);
   assert.equal(new Set(p.targets.map(t=>t.label)).size,2);
+  const stops=viewpoints(p);
+  assert.deepEqual(stops.map(s=>s[1]),[p.targets[0].label,p.name,p.targets[1].label]);
+  assert.ok(stops.every(([t],i)=>t>=40 && t<=p.T.end-26 && (i===0||t>stops[i-1][0])));
+  for(const aspect of [16/9,4/3,390/844]) {
+    const {pos}=pose(p.T.end*.5,makePose(),p);
+    const {azimuth,elevation,fov}=titleView(p,pos,aspect);
+    const first=p.targets[0];
+    const inverse=new Quaternion().setFromEuler(new Euler(elevation,-azimuth,0,'YXZ')).invert();
+    const v=new Vector3(first.x,SEA_Y+first.h,first.z).sub(pos).applyQuaternion(inverse);
+    const half=-v.z*Math.tan(fov*Math.PI/360);
+    assert.ok(half>0 && Math.abs(v.x)<.42*half*aspect && Math.abs(v.y)<.78*half);
+    if(aspect<.6){
+      const center=.5-.5*v.y/half;
+      assert.ok(center>.28&&center<.57,d.code+' 縦画面の中心 '+center);
+      const tower=({sumida:635,shiba:352})[p.region];
+      if(tower)for(const y of [0,tower]){
+        const edge=new Vector3(first.x,SEA_Y+y,first.z).sub(pos).applyQuaternion(inverse);
+        const screen=.5+.5*edge.y/(edge.z*Math.tan(fov*Math.PI/360));
+        assert.ok(screen>.21 && screen<.631,p.region+' 縦画面の塔 '+screen);
+      }
+    }
+  }
   const {chartFor}=await import('../src/routeMap.js');
   const {bounds,labels}=chartFor(p), boxes=[], unit=bounds[2]/410;
   for(const [x,z,label,dx,dz] of labels){
@@ -116,7 +165,9 @@ if (isMainThread) {
   for(const [i,target] of p.targets.entries()){
     const start=i===0?67:p.T.end*.68;
     const frames=[];
-    if(samples)samples.goals.push({...target,frames});
+    const view=stops[i*2][0];
+    assert.ok(view>=start && view<=start+11);
+    if(samples)samples.goals.push({...target,frames,view});
     assert.ok(Math.hypot(target.x,target.z)<d.radius);
     for(let dt=0;dt<=11;dt+=.25){
       const t=start+dt;

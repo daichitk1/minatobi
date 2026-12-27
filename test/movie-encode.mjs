@@ -33,7 +33,7 @@ const command = spawnSync('ffmpeg', [
   '-g', String(fps * 2), '-maxrate', mobile ? '4500k' : scenes ? '12000k' : '30000k', '-bufsize', mobile ? '9000k' : scenes ? '24000k' : '60000k',
   '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
   '-c:a', 'aac', '-b:a', mobile ? '128k' : '192k', '-ar', '48000', '-movflags', '+faststart',
-  '-metadata', 'title=港灯（みなとび） '+(national?'全国':'横浜')+'ヘリ遊覧'+(scenes?' '+seconds+'秒ダイジェスト':''),
+  '-metadata', 'title=港灯（みなとび） '+(national?'全国':'横浜')+'ヘリ遊覧'+(scenes?.some(s=>s.zoom)?'　建物を間近に':'')+(scenes?' '+seconds+'秒ダイジェスト':''),
   '-metadata', national ? 'comment=港灯の全国遊覧。PLATEAU（国土交通省）と国土地理院のデータを加工した3D映像。機長は架空の人物、音声は合成です。' :
     scenes?'comment=横浜の3つの遊覧プラン。PLATEAU・国土地理院のデータを加工。機長は架空の人物、音声は合成です。':`comment=横浜ヘリ遊覧　${PLANS[plan].name}（${TIMES[time].name}・${WEATHER[weather].name}）。PLATEAU（国土交通省）と国土地理院のデータを加工した3D映像。機長は架空の人物、音声は合成です。`,
   tmpFile

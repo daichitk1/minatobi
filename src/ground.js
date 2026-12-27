@@ -3,6 +3,9 @@ import { regional, current } from './destinations.js';
 import { DEM_URL, ORIGIN } from './config.js';
 import { tileX, tileY, toLonLat, M_PER_LON, M_PER_LAT } from './geo.js';
 import { HASH, HAZE } from './glsl.js';
+import { CITY_LIGHT } from './cityLight.js';
+import { CITY_PHOTO } from './cityPhoto.js';
+import { CITY_STREETS } from './streets.js';
 
 // 国土地理院の標高タイル(DEM5A)は水面が「データなし」なので、それを海と運河の形として使う
 export async function loadWaterMask(onProgress) {
@@ -62,8 +65,29 @@ export function groundMaterial(shared) {
         float hh=vWP.y+dot(vWP.xz,vWP.xz)/12742000.; if(isWater(vWP.xz,hh)) discard;`)
       .replace('#include <opaque_fragment>', 'outgoingLight=harborHaze(outgoingLight,length(uCam-vWP));\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        diffuseColor.rgb=pow(diffuseColor.rgb,vec3(1.02))*.87;
-        totalEmissiveRadiance += streetGlow(diffuseColor.rgb,hh);`);
+        vec4 photo=localPhoto(vWP.xz);
+        diffuseColor.rgb=mix(diffuseColor.rgb,photo.rgb,.83*smoothstep(.2,.98,photo.a));
+        diffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(0.)),vec3(.96))*.97;
+        vec3 plan=streetAt(vWP.xz);
+        diffuseColor.rgb=woodland(diffuseColor.rgb,vWP,plan);
+        float pave=smoothstep(.03,.79,plan.r);
+        float wear=dot(diffuseColor.rgb,vec3(.33,.55,.12));
+        vec3 asphalt=vec3(.105,.112,.119)*(.78+.55*clamp(wear,0.,1.));
+        vec3 marking=vec3(.65,.619,.54)*plan.g;
+        diffuseColor.rgb=mix(diffuseColor.rgb,asphalt+marking,pave*.63);
+        float rail=smoothstep(.16,.43,plan.g)*(1.-smoothstep(.13,.6,plan.r));
+        vec3 gravel=vec3(.09,.075,.064)*(.65+.69*wear)+vec3(.24,.23,.22)*smoothstep(.47,.97,plan.g);
+        diffuseColor.rgb=mix(diffuseColor.rgb,gravel,rail*.88);
+        // 山間の川や堀の水面は標高に沿わせる。海抜0mまで穴を開けない。
+        float water=smoothstep(.04,.98,plan.b);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.016,.045,.05),water*.91);
+        if(water>0.)totalEmissiveRadiance += riverLight(vWP)*water;
+        totalEmissiveRadiance += streetGlow(diffuseColor.rgb,hh,plan);`)
+      .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+        vec3 top=vec3(0.,1.,0.);
+        float ambient=skyAccess(vWP,top);
+        reflectedLight.directDiffuse*=citySun(vWP,top);
+        reflectedLight.indirectDiffuse*=ambient;`);
   };
   m.customProgramCacheKey = () => 'ground';
   return m;
@@ -80,15 +104,42 @@ float sampleMask(sampler2D tex,vec4 xf,vec2 p){
 }
 float coastAt(vec2 p){
   float nearMask=sampleMask(uMask,uMaskXf,p);
-  return abs(nearMask-.5)<.03 ? sampleMask(uFarMask,uFarMaskXf,p) : nearMask;
+  float coast=abs(nearMask-.5)<.03 ? sampleMask(uFarMask,uFarMaskXf,p) : nearMask;
+  return coast;
 }
 ` : '';
 
 const FRAG = /* glsl */`
-varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY,uNight; uniform vec3 uCam;
+varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY,uNight,uTime; uniform vec3 uCam; uniform samplerCube uSkyCube;
 ${HASH}
 ${HAZE}
 ${COAST}
+${CITY_STREETS}
+${CITY_LIGHT}
+${CITY_PHOTO}
+// 山林は空中写真で色を保ち、樹冠同士の細かな陰影だけを地表に補う。
+vec3 woodland(vec3 a,vec3 p,vec3 plan) {
+  vec3 normal=cross(dFdx(p),dFdy(p));
+  float slope=1.-abs(normal.y)*inversesqrt(max(dot(normal,normal),1.e-15));
+  float green=(a.g-a.r*.61-a.b*.39)/max(.026,a.r+a.g+a.b);
+  float cover=smoothstep(.027,.137,green)*(1.-smoothstep(.18,.42,a.g));
+  cover*=1.-min(1.,plan.b+plan.r);
+  if(cover<.01)return a;
+  float distant=1.-smoothstep(1800.,7300.,length(uCam-p));
+  float fine=vnoise(p.xz*.52+p.y*.11);
+  float group=vnoise(p.xz*.132+vec2(-.53,.51)*p.y*.084);
+  float forest=smoothstep(.012,.072,slope);
+  vec3 foliage=mix(a,a.g*vec3(.55,.911,.49),.25+.52*forest);
+  return mix(a,foliage*(.94+(.72*group+.42*fine-.57)*distant),cover);
+}
+vec3 riverLight(vec3 p){
+  vec3 v=normalize(uCam-p);
+  float wind=vnoise(p.xz*.13+uTime*vec2(.22,-.11));
+  vec3 r=reflect(-v,normalize(vec3(.055*(wind-.52),1.,.062*(wind-.45))));
+  float f=.021+.53*pow(1.-clamp(v.y,0.,1.),5.);
+  vec3 sky=textureLod(uSkyCube,r,3.).rgb;
+  return min(sky*f,.22*uInvE)*(.69+.41*wind)+vec3(.005,.015,.018)*uInvE;
+}
 bool isWater(vec2 p,float h){
   vec2 uv=vec2(p.x*uMaskXf.x+uMaskXf.y,p.y*uMaskXf.z+uMaskXf.w);
   // 海岸の低い三角網が水面に突き出る場合は、標高タイルの汀線を優先する。
@@ -110,23 +161,28 @@ vec3 dots(vec2 p,vec2 jx,vec2 jy,float cell,float dens,float rp){
     a+=step(r,dens)*g*(.35+1.3*h21(c+7.))*mix(vec3(1.,.6,.28),vec3(1.,.93,.82),step(.5,h.x)); }
   return a;
 }
-vec3 streetGlow(vec3 alb,float h){
-  if(uGlow<=0.) return vec3(0.);
+vec3 streetGlow(vec3 alb,float h,vec3 plan){
+  if(uGlow<=0.||uDay>.995) return vec3(0.);
   float mx=max(alb.r,max(alb.g,alb.b)),mn=min(alb.r,min(alb.g,alb.b));
   float sat=(mx-mn)/max(mx,.001), lum=dot(alb,vec3(.3,.59,.11));
   float dist=length(uCam-vWP); vec2 p=vWP.xz,jx=dFdx(p),jy=dFdy(p); float px=max(length(jx),length(jy));
   float green=smoothstep(.0,.05,alb.g-max(alb.r,alb.b)*.98);
   float urban=(1.-green)*(1.-smoothstep(95.,170.,h-${regional ? Math.max(0,current.deck-80).toFixed(1) : '0.'}))*(1.-smoothstep(.35,.62,sat));
   float road=(1.-smoothstep(.14,.34,sat))*smoothstep(.02,.07,lum)*(1.-smoothstep(.3,.62,lum));
+  float marked=step(.000001,uStreetGrid.x)*(1.-smoothstep(.41,.49,max(abs(p.x),abs(p.y))*uStreetGrid.x));
+  road=mix(road,smoothstep(.09,.87,plan.r),.88*marked);
   float near=1.-smoothstep(1400.,3200.,dist);
   vec3 warm=vec3(1.,.62,.3), white=vec3(.95,.95,.9);
-  float tone=step(.45,h21(floor(p/130.)));
+  float tone=smoothstep(.38,.69,vnoise(p/117.));
   vec3 c=mix(warm,white,tone*.8);
   vec3 e=c*pools(p,27.,2.8,.72)*mix(.07,1.,road)*.32*near+c*road*.019*near;
+  // 幹線道路と細街路の明るさを分け、水域や公園には道路の光を載せない。
+  float light=(.012+.027*vnoise(p/49.)+.061*plan.g)*(.67+.71*vnoise(p*.18));
+  e+=mix(vec3(1.,.37,.10),vec3(.92,.83,.67),tone*.62)*road*light*marked;
   // 遠景の街明かり。見かけの間隔が一定になるよう段階的に間引く
   float far=smoothstep(350.,1800.,dist), L=log2(max(px*6.,40.)), l0=floor(L), lf=L-l0, rp=.54;
-  e+=mix(dots(p,jx,jy,exp2(l0),.62,rp),dots(p,jx,jy,exp2(l0+1.),.62,rp),lf)*far*1.14*(1.-smoothstep(26000.,60000.,dist));
+  e+=mix(dots(p,jx,jy,exp2(l0),.62,rp),dots(p,jx,jy,exp2(l0+1.),.62,rp),lf)*far*.70*(1.-smoothstep(13000.,38000.,dist));
   e+=warm*.010*far; e*=mix(1.,.25+1.5*vnoise(p/520.)*(.4+1.2*vnoise(p/1900.+7.)),far);
-  return e*urban*uGlow*step(.012,lum);
+  return e*urban*uGlow*step(.012,lum)*(1.-.96*plan.b)*mix(1.,.32+road*.95,marked);
 }
 `;

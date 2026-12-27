@@ -20,8 +20,11 @@ const [plan = 'city', time = 'dusk', weather = 'clear'] = process.argv.slice(3);
 if (!Object.hasOwn(PLANS,plan) || !Object.hasOwn(TIMES,time) || !Object.hasOwn(WEATHER,weather)) throw new Error('プラン、時間帯または天候が不正です');
 const p = PLANS[plan];
 const compact=process.env.MOVIE_PREVIEW==='1';
-const fps = compact?24:30, seconds = p.T.end, width = compact?1280:1920, height = compact?720:1080;
-const quality=compact?'low':'medium';
+const fullHD=!compact || process.env.MOVIE_FULL_HD==='1';
+const fps = compact?24:30, seconds = p.T.end, width = fullHD?1920:1280, height = fullHD?1080:720;
+const quality=fullHD?'medium':'low';
+const zoom=Number(process.env.MOVIE_ZOOM||0);
+if(!Number.isFinite(zoom)||zoom< -12||zoom>30)throw Error('動画のズームは -12 から 30 で指定してください');
 const info=regional ? {city:current.key,route:{id:p.id,name:p.name,region:p.region,areaCode:p.areaCode,T:p.T,targets:p.targets}} : {};
 const filename = i => path.join(frames, String(i).padStart(5, '0') + '.png');
 // ダイジェストは必要な区間だけを収録する。フレーム番号は元の飛行時刻のまま保持。
@@ -36,7 +39,7 @@ const source=path.join(folder,'flight.html');
 const key=path.join(folder,'render.json');
 if(!fs.existsSync(source))fs.copyFileSync(new URL('../dist/minatobi-heli-yokohama.html',import.meta.url),source);
 const sha256=createHash('sha256').update(fs.readFileSync(source)).digest('hex');
-const meta=JSON.stringify({ width, height, fps, seconds, plan, time, weather, sha256, ranges, ...info });
+const meta=JSON.stringify({ width, height, fps, seconds, plan, time, weather, sha256, ranges, ...info, ...(zoom?{zoom}:{}) });
 if(fs.existsSync(key) && fs.readFileSync(key,'utf8')!==meta)
   throw new Error('撮影時の HTML または動画の設定が変わりました。別の保存先を指定してください。');
 fs.writeFileSync(key,meta);
@@ -77,8 +80,9 @@ try {
   await page.waitForFunction(() => window.__heli?.atmo && window.__heli.captainReady, null, { timeout: 360000 });
   const region=await page.evaluate(()=>window.__heli.plan.region || 'yokohama');
   if(region!==current.key)throw new Error('収録地域が異なります '+region);
-  await page.evaluate(() => {
+  await page.evaluate(zoom => {
     const a = window.__heli;
+    a.look.zoom=zoom;
     a.state = 'fly'; a.force = true; a.gazeAuto = true;
     a.composer.passes.find(x => x.name === 'Cabin').enabled = true;
     // 全経路のテクスチャをできるだけ保持し、撮影中の再取得を減らす。
@@ -106,7 +110,7 @@ try {
             await new Promise(resolve => setTimeout(resolve, 25));
             if (a.state === 'fail' || a.renderer.getContext().isContextLost()) throw new Error('描画に失敗');
             idle = a.tiles.progress().act ? 0 : idle + 1;
-            if (idle >= 12 && a.mask && a.blds && a.tiles.terrain.stats.visible &&
+            if (idle >= 12 && a.mask && !a.detailPending && a.blds && a.tiles.terrain.stats.visible &&
                 a.tiles.sets.filter(s => s.need).every(s => s.t.root && s.t.stats.visible)) {
               if (pad) a.settlePad(true);
               return this.status();
@@ -136,11 +140,11 @@ try {
           data: warm ? '' : a.renderer.domElement.toDataURL('image/png').split(',')[1] };
       },
     };
-  });
+  },zoom);
   const schedule = [0, 3.5, 6, 11, 16, 21];
   for (let t = 26; t < p.T.hover; t += 6) schedule.push(t);
   schedule.push(p.T.hover,p.T.touchdown,seconds);
-  const warmCount=compact?3:16;
+  const warmCount=fullHD?16:3;
   const preload = schedule.filter(t=>(t===0 && (!regional || first<fps*24)) || pending.some(([a,b])=>t>=a/fps-5 && t<=b/fps+1));
   for(const t of [...preload,Math.max(0,(first-warmCount)/fps)]) {
     const status = await page.evaluate(t => window.movie.settle(t, t === 0), t);

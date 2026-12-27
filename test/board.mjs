@@ -48,6 +48,23 @@ try{
   assert.ok(mid.paused && mid.position>0 && mid.pin.startsWith('translate'));
   assert.ok(mid.voice.includes(d.title.replace('（テスト）','')+'の上空です。'));
   await page.click('#closeMap');
+  // ブラウザから2点タッチを送り、拡大中の視点の保持と自動視点への復帰を確認する。
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
+  const touch=(type,xs)=>cdp.send('Input.dispatchTouchEvent',{type,
+    touchPoints:xs.map((x,id)=>({x,y:216,id:id+1}))});
+  await touch('touchStart',[450,650]);
+  await touch('touchMove',[395,705]);
+  await touch('touchMove',[350,750]);
+  await touch('touchEnd',[]);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await cdp.detach();
+  const manual=await page.evaluate(()=>[window.__heli.gazeAuto,window.__heli.look.zoom]);
+  assert.ok(!manual[0] && manual[1]>23 && manual[1]<28,JSON.stringify(manual));
+  await page.keyboard.press('c');
+  assert.deepEqual(await page.evaluate(()=>[window.__heli.gazeAuto,window.__heli.look.zoom]),[true,0]);
+  assert.equal(await page.locator('#view.drag').count(),0);
+  console.log('2本指の拡大と自動視点への復帰',manual[1]);
   await page.click('#resume');
   if(d.points.length){
     const second=await page.evaluate(()=>{
@@ -79,9 +96,9 @@ try{
   await page.click('#choose');
   await page.fill('#searchCity','大阪駅');
   assert.equal(await page.textContent('.destination b'),'大阪市北区');
-  assert.ok(!logs.some(l=>/PAGEERR|Shader Error|VALIDATE_STATUS/.test(l)));
+  assert.ok(!logs.some(l=>/PAGEERR|Shader Error|VALIDATE_STATUS|GL_INVALID/.test(l)));
   console.log(key,'実景・搭乗・音声・一時停止・航路図・着陸・街の再選択を確認');
 } finally {
-  console.log(logs.filter(l=>/PAGEERR|Shader Error|VALIDATE_STATUS/.test(l)).slice(0,3));
+  console.log(logs.filter(l=>/PAGEERR|Shader Error|VALIDATE_STATUS|GL_INVALID/.test(l)).slice(0,3));
   await browser.close();
 }

@@ -55,7 +55,9 @@ export async function site(options,template,dir='dist/cloudflare') {
   files.set('_headers',Buffer.from('/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n/minatobi-*\n  Cache-Control: public, max-age=31536000, immutable\n'));
   fs.mkdirSync(dir,{recursive:true});
   const known=name=>['index.html','_headers'].includes(name) || /^minatobi-[a-z0-9_-]+-[A-Z0-9]{8}\.(js|webp|png)$/.test(name);
-  const prev=fs.readdirSync(dir,{withFileTypes:true});
+  // 比較ページとそこから参照する画像は、遊覧アプリだけを再ビルドした時にも残す。
+  const comparison=name=>name==='comparison.html' || /^comparison-[a-z0-9_-]+-(before|after)\.jpg$/.test(name);
+  const prev=fs.readdirSync(dir,{withFileTypes:true}).filter(f=>!f.isFile()||!comparison(f.name));
   if(prev.some(f=>!f.isFile() || !known(f.name))) throw Error(dir+' に想定外のファイルがあります。内容を確認してください。');
   for(const [name,v] of files){
     if(!known(name)||v.byteLength>25*1024**2)throw Error('不正な出力ファイル '+name);

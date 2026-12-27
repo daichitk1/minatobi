@@ -9,7 +9,8 @@ export const HAZE = /* glsl */`
 uniform float uInvE, uCloud, uRain, uDay, uDeep;
 vec3 harborHaze(vec3 color, float distanceM) {
   float path=max(distanceM-450.,0.);
-  float veil=.84*(1.-exp(-path/11500.));
+  float veil=.77*(1.-exp(-path/13700.));
+  veil+=.20*smoothstep(3100.,13200.,path)*(1.-.54*uNight);
   vec3 air=mix(vec3(.24,.145,.116),vec3(.102,.078,.12),uNight);
   air=mix(air,vec3(.40,.56,.71),uDay);
   air=mix(air,vec3(.049,.044,.076),uDeep);

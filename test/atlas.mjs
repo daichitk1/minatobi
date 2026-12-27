@@ -24,6 +24,8 @@ const html=readFileSync('index.html','utf8').replace('/*STYLE*/',()=>readFileSyn
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:1280,height:740}});
 page.setDefaultTimeout(10000);
+// UI の検査用ページは全地域の音声も含む単一の HTML。CPU 描画中も読み込みを待つ。
+page.setDefaultNavigationTimeout(60000);
 const errors=[];
 page.on('pageerror',e=>{console.error(e.message);errors.push(e.message);});
 const entry='http://127.0.0.1:4173/';
@@ -52,6 +54,7 @@ try{
   assert.equal(await page.textContent('h1'),'東京ヘリ遊覧');
   await page.click('#showMap');
   assert.ok(await page.isVisible('#chart'));
+  assert.ok(await page.isVisible('#openScene'));
   assert.match(await page.textContent('#map'),/東京駅/);
   assert.doesNotMatch(await page.textContent('#map'),/赤レンガ/);
   await shot('map');
@@ -71,6 +74,14 @@ try{
   await shot('small');
   await page.keyboard.press('Escape');
   assert.ok(!(await page.isVisible('#atlas')));
+  assert.ok(await page.isHidden('#plans'));
+  await page.click('#bookingToggle');
+  await page.click('[data-time=morning]');
+  await page.click('[data-weather=clear]');
+  assert.equal(await page.innerText('#chosenConditions'),'朝・晴れ');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isHidden('#times'));
+  assert.ok(await page.isVisible('#go'));
   const problems=[];
   const testCities=['tokyo','yokohama','sumida','11245','01103','13308','12347','shinjuku','27103','kamakura','minamisatsuma','nakano','hikari','korakuen','22325','11324','01108','11107','shiba','tsukuba','omihachiman','aki','konan'];
   for (const city of testCities) {
@@ -89,13 +100,32 @@ try{
         const r=selector=>document.querySelector(selector).getBoundingClientRect();
         const over=[...document.querySelectorAll('#title button,#summary')].filter(b=>b.scrollWidth>b.clientWidth+2);
         const footer=r('#cred').top, controls=Math.max(r('#go').bottom,r('#listen').bottom,r('.notice').bottom);
+        let settings=false;
+        const toggle=document.getElementById('bookingToggle');
+        if(innerWidth<801&&innerHeight>=innerWidth){
+          settings=r('#plans').height>0 || r('#bookingToggle').height<32 ||
+            r('.booking').top-r('.intro').bottom<innerHeight*.275;
+          toggle.click();
+          settings||=!r('#plans').height || !r('#weather').height || !r('#times').height ||
+            Math.round(Math.max(r('#listen').bottom,r('.notice').bottom)-footer)>0 ||
+            [...document.querySelectorAll('#bookingOptions button')].some(b=>b.scrollWidth>b.clientWidth+2);
+          toggle.click();
+        } else settings=r('#bookingToggle').height>0||!r('#plans').height;
         const intersects=(a,b)=>a.left<b.right && b.left<a.right && a.bottom>b.top && b.bottom>a.top;
-        return {extra:document.getElementById('title').scrollWidth-innerWidth, over:over.map(b=>b.textContent),
+        const scene=document.getElementById('sceneTools');
+        document.getElementById('sceneName').textContent='東京スカイツリーと隅田川の橋めぐり';
+        document.getElementById('sceneTime').textContent='夕暮れ　飛行 124 秒';
+        scene.hidden=false;
+        const tools=[...scene.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+        const sceneOver=tools.some((a,i)=>a.left<0 || a.right>innerWidth || a.bottom>footer || a.width<30 ||
+          tools.some((b,j)=>j!==i && intersects(a,b)));
+        scene.hidden=true;
+        return {extra:document.getElementById('title').scrollWidth-innerWidth, over:over.map(b=>b.textContent),sceneOver,settings,
           overlap:Math.round(controls-footer),obscured:intersects(r('#showMap'),r('h1')) && r('h1').width<r('.intro').width-1,
           mapOver:intersects(r('#showMap'),r('#summary'))};
       });
       if(city==='tokyo' && [390,1080,844,320,1366].includes(width))await shot(city+width);
-      if(layout.extra>1 || layout.over.length || layout.overlap>0 || layout.obscured || layout.mapOver)problems.push([city,width,layout]);
+      if(layout.extra>1 || layout.over.length || layout.overlap>0 || layout.obscured || layout.mapOver || layout.sceneOver || layout.settings)problems.push([city,width,layout]);
     }
   }
   console.log('表示の問題',problems.length,JSON.stringify(problems.slice(0,10)));

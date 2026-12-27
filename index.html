@@ -9,7 +9,7 @@
 <style>/*STYLE*/</style>
 </head>
 <body>
-<canvas id="view" aria-label="機内からの街の景色。ドラッグで見回し、ホイールで拡大できます。"></canvas>
+<canvas id="view" aria-label="機内からの街の景色。ドラッグで見回し、ホイールか2本指で拡大できます。"></canvas>
 <div id="poster"></div><div id="fade"></div><div id="cups"></div>
 <section id="title" aria-label="フライトの選択">
   <header class="top">
@@ -25,12 +25,18 @@
       <button id="showMap" class="map-trigger" aria-controls="chart" aria-expanded="false"><i data-icon="map"></i>航路を見る<i data-icon="chevron"></i></button>
     </div>
     <div class="booking">
-      <div class="row"><h2>遊覧プラン</h2><span class="location"><i data-icon="pin"></i>発着地を準備中</span></div>
-      <div id="plans" class="plans" role="group" aria-label="遊覧プラン"></div>
-      <div class="row"><h3>時間帯</h3><span id="clockLabel"></span></div>
-      <div id="times" class="segments" role="group" aria-label="時間帯"></div>
-      <h3>天気</h3>
-      <div id="weather" class="segments" role="group" aria-label="天気"></div>
+      <button id="bookingToggle" aria-expanded="false" aria-controls="bookingOptions">
+        <span id="chosenConditions"></span><span id="chosenDuration"></span>
+        <span id="changeOptions">プラン変更</span><i data-icon="down"></i>
+      </button>
+      <div id="bookingOptions">
+        <div class="row"><h2>遊覧プラン</h2><span class="location"><i data-icon="pin"></i>発着地を準備中</span></div>
+        <div id="plans" class="plans" role="group" aria-label="遊覧プラン"></div>
+        <div class="row"><h3>時間帯</h3><span id="clockLabel"></span></div>
+        <div id="times" class="segments" role="group" aria-label="時間帯"></div>
+        <h3>天気</h3>
+        <div id="weather" class="segments" role="group" aria-label="天気"></div>
+      </div>
       <button id="go" class="primary" disabled><i id="bar"></i><span id="goLabel">準備しています</span><i data-icon="arrow"></i></button>
       <div class="preflight">
         <p id="load" role="status">街を準備中</p>
@@ -40,7 +46,7 @@
       </div>
     </div>
   </div>
-  <p class="notice">「港灯」は架空の遊覧会社です。<span>Wi-Fi環境とヘッドホンを推奨します。</span></p>
+  <p class="notice">「港灯」は架空の遊覧会社です。建物の外観は一部推定です。<span>Wi-Fi環境とヘッドホンを推奨します。</span></p>
 </section>
 <dialog id="atlas" aria-labelledby="atlasTitle">
   <div class="row"><h2 id="atlasTitle">遊覧する街を選ぶ</h2><button id="mapMode" aria-controls="japanMap" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 6L9 3L15 6L21 3V18L15 21L9 18L3 21Z M9 3V18 M15 6V21"/></svg><span id="modeLabel">地図</span></button><button id="dismiss" data-icon="close" aria-label="街の一覧を閉じる"></button></div>
@@ -73,9 +79,25 @@
   <div id="toast" role="status"></div>
 </div>
 <aside id="chart" hidden aria-label="遊覧の航路">
-  <div class="row"><strong id="chartName"></strong><button id="closeMap" data-icon="close" aria-label="航路を閉じる"></button></div>
+  <div class="row"><strong id="chartName"></strong><button id="openScene" aria-controls="sceneTools">3Dで見渡す</button><button id="closeMap" data-icon="close" aria-label="航路を閉じる"></button></div>
   <div id="map"></div><div class="map-bottom"><span id="mapDistance"></span><span id="mapHeight"></span><span id="mapSpeed"></span></div>
 </aside>
+<section id="sceneTools" hidden aria-label="街並みの3D表示">
+  <div class="flight-top">
+    <button id="closeScene" class="tracker"><i data-icon="chevron"></i>遊覧プランへ</button>
+    <nav class="tracker" aria-label="視点の調整">
+      <button id="zoomOut" aria-label="縮小">−</button>
+      <button id="resetScene" data-icon="center" aria-label="正面に戻す"></button>
+      <button id="zoomIn" aria-label="拡大">＋</button>
+    </nav>
+  </div>
+  <div id="sceneStatus" role="status">街を準備中</div>
+  <nav id="sceneStops" class="tracker" aria-label="航路上の見どころ">
+    <button id="prevScene" data-icon="chevron" aria-label="前の景色"></button>
+    <div aria-live="polite"><strong id="sceneName"></strong><small id="sceneTime"></small></div>
+    <button id="nextScene" data-icon="chevron" aria-label="次の景色"></button>
+  </nav>
+</section>
 <section id="end" hidden aria-label="遊覧終了">
   <div class="arrival">
     <div class="overline"><span></span>MINATOBI &nbsp; / &nbsp; ARRIVAL</div>
@@ -86,7 +108,7 @@
     <p id="tripCount"></p>
   </div>
 </section>
-<footer id="cred">国土交通省の<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>・<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html" target="_blank" rel="noopener">国土数値情報</a>を加工　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　広域写真・水面・航路図：国土地理院のシームレス空中写真・標高タイルを加工　地名：<a href="https://maps.gsi.go.jp/vector/" target="_blank" rel="noopener">地理院地図Vector</a>を加工</footer>
+<footer id="cred">国土交通省の<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">PLATEAU</a>・<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html" target="_blank" rel="noopener">国土数値情報</a>を加工　地形：PLATEAU | <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>（測量法に基づく国土地理院長承認（使用）R3JHs 778を得て使用）　写真・水面・航路図：国土地理院のシームレス空中写真・標高タイルを加工　地名・道路・鉄道・水域：<a href="https://maps.gsi.go.jp/vector/" target="_blank" rel="noopener">地理院地図Vector</a>を加工</footer>
 <section id="fail" hidden><p id="failMsg"></p><p id="failDetail"></p><p><button id="changeCity">別の街を選ぶ</button> <button id="reload">再読み込み</button> <button id="failLow" hidden>「軽い」で開き直す</button></p></section>
 <script type="text/plain" id="notices">/*NOTICES*/</script>
 <script type="module">/*APP*/</script>

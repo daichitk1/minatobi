@@ -22,6 +22,11 @@ if (real) {
 }
 await p.goto(entry + `?manual&shot&q=${q}&pr=1${real ? '&real' : ''}${extra}`);
 await p.waitForFunction(() => window.__heli?.atmo && window.__heli?.captainReady, null, { timeout: 300000 });
+if(process.env.SHOT_ZOOM){
+  const amount=Number(process.env.SHOT_ZOOM);
+  if(!Number.isFinite(amount)||amount < -12 || amount>30)throw Error('SHOT_ZOOM の範囲は -12 から 30 です');
+  await p.evaluate(zoom=>{window.__heli.look.zoom=zoom;},amount);
+}
 // 撮影前に、口の形を追加した後も各表情が独立して動くことを確認する。
 await p.evaluate(() => {
   const { cabin: { captain }, plan: { T } } = window.__heli;
@@ -58,7 +63,7 @@ for (const t of times.split(',')) {
         const pr = S.progress();
         if (real && i % 400 === 0) console.log('進捗', JSON.stringify(pr), a.blds, a.maskOk);
         idle = pr.act === 0 ? idle + 1 : 0;
-        if (idle > 14 && i > 30 && a.mask && (!real || S.sets.filter(s => s.need).every(s => s.t.root))) break;
+        if (idle > 14 && i > 30 && a.mask && !a.detailPending && (!real || S.sets.filter(s => s.need).every(s => s.t.root))) break;
       }
     } finally {
       a.composer.render = render;
@@ -109,7 +114,7 @@ for (const t of times.split(',')) {
     if (!info.mask || !info.blds || !city.every(s => s.visible && (regional || s.textured) && !s.failed) ||
         info.sets[0].visible < 2 || (regional && info.cacheMB>1.1*info.limitMB) ||
         !sources.every(host=>hosts.has(host)) || info.peak < 20 || info.lost || info.prog.pending ||
-        logs.some(line => /PAGEERR|Shader Error|VALIDATE_STATUS/.test(line))) {
+        logs.some(line => /PAGEERR|Shader Error|VALIDATE_STATUS|GL_INVALID/.test(line))) {
       console.error('実データの描画を確認できませんでした');
       process.exitCode = 1;
     }

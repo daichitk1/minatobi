@@ -18,7 +18,7 @@
 | 全国の名所めぐり | `?city=all&guided=1` | 各地の名所を詳しく紹介する便に絞り込み |
 | 東京・丸の内 | `?city=tokyo&time=dusk` | 東京駅、皇居外苑 |
 | 東京・芝 | `?city=shiba` | 東京タワー、増上寺 |
-| 東京・押上 | `?city=sumida&time=morning` | 東京スカイツリー、浅草寺 |
+| 東京・押上 | `?city=sumida&time=day&weather=clear` | 東京スカイツリー、浅草寺 |
 | 東京・新宿／渋谷／上野 | `?city=shinjuku` / `shibuya` / `ueno` | 高層街、代々木競技場、不忍池 |
 | 東京・後楽園 | `?city=korakuen` | 東京ドーム、小石川後楽園 |
 | 東京・葛西 | `?city=kasai` | 葛西臨海公園、葛西臨海水族園 |
@@ -51,6 +51,20 @@
 
 発着場は架空の屋上です。全域の建物や実在の発着地・飛行制限を再現するものではありません。航空用途には使用できません。建築物データは整備当時のもので、自治体の区名もその時点の表記です。橋や史跡などは地表の写真のみで表現されることがあります。
 
+### 建物の外観と画質
+
+搭乗前に「航路を見る」から「3Dで見渡す」を選ぶと、街の上空で視点を止めて建物を見られます。ドラッグで見回し、ホイールや2本指で拡大・縮小できます。左右の矢印で3つの地点を移動し、中央の照準ボタンで正面に戻せます。音声は流れず、遊覧済みの記録にも含まれません。「遊覧プランへ」で便や時間帯を変更できます。
+
+建物の位置や外形は元の都市モデルを使います。PLATEAU に外観写真が収録されている面は、写真を残して光の当たり方や映り込みを調整します。写真のない棟では、収録された用途や階数、屋根の向きと寸法を基に窓や外壁を描きます。用途や階数が不明な棟では、高さや面積などから推定します。
+
+外形だけの住宅では、壁と上面の形に合わせて切妻や寄棟の屋根を補います。L字やT字の家も、壁の位置と屋根の面積が合う場合には、切り欠きを残したまま屋根を組み合わせます。集合住宅ではバルコニーを、ビルでは屋上の縁や階段室、空調設備を補います。建物や樹木の影は、その便の時刻と太陽の方向から計算します。メモリに余裕のある端末では機器の根元や庇の下など、狭い範囲の陰影も計算します。
+
+屋根の色と地表には国土地理院のシームレス空中写真を使います。「標準」「高い」では、広域の写真を取得した後、案内地点の周辺に限りズームレベル18の画像を重ねます。欠測時には広域の写真を維持します。補った外観や樹木、路面の区画線、街灯、夜の窓明かりは演出です。撮影年や整備範囲の違いから、写真と建物がずれることがあります。
+
+「高い」は外観写真の解像度と建物の詳細度を優先します。「軽い」と「標準」では、街区が細かく分割されたつくば市、墨田区、甲府市、京都市中京区に同じ年度の写真付き LOD2 を使います。遠景には周辺の自治体の LOD1 を利用します。「軽い」では隣の街区から順に最大5地域、通信量やメモリに制約のある端末では最大2地域を遠景として読み込みます。案内地点周辺の地域は別に読み込みます。補助の写真や道路データが取得できない場合も飛行を続けられます。
+
+外観写真は、画面で大きく見える建物を優先して再展開します。高精細版にはダウンロード済みのデータを再利用し、画質ごとに画素数と圧縮画像の保持量に上限を設けています。省データ設定やメモリの少ない端末では高精細版を省略します。
+
 ## 横浜港の3コース
 
 | プラン | 所要時間 | 水平距離 | 巡航高度 | 主な見どころ |
@@ -67,7 +81,8 @@
 
 | 操作 | 機能 |
 | --- | --- |
-| ドラッグ、ホイール | 見回す、拡大・縮小 |
+| ドラッグ | 見回す |
+| ホイール、2本指を広げる・閉じる | 拡大・縮小 |
 | C またはダブルクリック | 自動視点に戻す |
 | H | ヘッドセットの着脱 |
 | V | 機長の声の切り替え。字幕は残る |
@@ -102,7 +117,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 - [香南市](https://www.geospatial.jp/ckan/dataset/plateau-39211-konan-shi-2025)は、OpenStreetMap に取り込まれた PLATEAU 由来の建物のうち、夜須町周辺の4,825棟を使います。建物の外形と登録された高さから立体化し、壁と屋根の色は演出しています。建物データは [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) を加工したもので、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で配布します。[GeoJSON](src/assets/konan.geojson) は香南市の遊覧画面下部「建物データ」からも保存できます。手結港の案内は[高知県観光情報](https://kochi-tabi.jp/search_spot_event.html?id=16219)を参考にしました。
 - 一部の周遊便の中心は国土交通省の[国土数値情報「市町村役場等及び公的集会施設データ」](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P05-v3_0.html)（2022年）を加工して決めています。
 - 全国案内の地図は国土交通省の[国土数値情報「行政区域データ」](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)（2025年1月1日）の都道府県別 GeoJSON を簡略化しました。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。原典の承認表記は「測量法に基づく国土地理院長承認（複製）R 6JHf 503」です。
-- 広域写真、水面の形、航路図、カメラの目標高度には[国土地理院のシームレス空中写真・標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工して使用しています。案内地点には国土地理院の[地理院地図Vector](https://maps.gsi.go.jp/vector/)（experimental_bvmap）の地名、位置、読みを加工・修正して使用しています。待機画面もこれらの地理データを使って描画しています。
+- 屋根・地表の写真、樹木の分布、水面の形、航路図、カメラの目標高度には[国土地理院のシームレス空中写真・標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工して使用しています。[地理院地図Vector](https://maps.gsi.go.jp/vector/)（experimental_bvmap）の地名、位置、読み、道路、鉄道、水域も加工して使用しています。[地物等の属性一覧](https://maps.gsi.go.jp/help/pdf/vector/attribute.pdf)のズームレベル14の定義に従っています。待機画面もこれらの地理データを使って描画しています。
 - 架空の機長には MakeHuman / MPFB の CC0 素材を加工して使用し、日本語の案内は Kokoro-82M で合成しています。
 
 地形の承認表記、素材の入手先、ライブラリのライセンスは [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) にまとめています。
@@ -116,6 +131,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 - `time` は `morning`、`day`、`dusk`、`night`
 - `weather` は `clear`、`cloudy`、`rain`
 - `q` は `low`、`medium`、`high`
+- `view` は街を見渡す位置を離陸前の搭乗開始からの秒数で指定します。`zoom` は通常の縦画角 55 度から引く値で、−12〜30 に制限します。`?city=sumida&time=day&weather=clear&view=124&zoom=30` で墨田の住宅街を拡大して開けます。
 
 `npm test` は横浜の3コースを毎秒30点、全国448コースを毎秒10点で検査し、全時間帯・天気で台詞の時刻、字幕、音声素材を照合します。また、各地域の案内中の視線を0.25秒ごとに確認します。遮蔽物や実景の描画は別途ブラウザで確認します。次は Linux の Chromium を使う例です。通常の GPU 環境では `SHOT_LLVMPIPE` は不要です。
 
@@ -128,6 +144,7 @@ npm run test:map
 npm run test:site
 npm run test:board -- tokyo
 SHOT_ASSETS=1 npm run test:board -- 34203
+SHOT_ASSETS=1 npm run test:scene -- sumida
 SHOT_CITY=tokyo npm run test:live
 REAL=1 node test/shot.mjs title,70 low "&city=sumida&time=morning" 1280x720
 npm run shot:real
@@ -137,6 +154,18 @@ REAL=1 node test/shot.mjs title,75,100,200 medium "&plan=bridge&time=day&weather
 ```
 
 `SHOT_HTTP=1` は HTML 本体だけを Playwright のローカル応答で渡します。`SHOT_ASSETS=1` では分割した静的サイト版を同様に検査します。`test:map` は4種類の画面で地図の全選択肢をたどります。`test:site` は全便の音声ファイル、初期読み込みの範囲、WebGL や通信が使えないときの表示を確認します。全国便は通常3配信元、香南市は2配信元、横浜港は4配信元から地図を取得します。`SHOT_DIR` で保存先を変更できます。ソフトウェア描画時は `SHOT_LLVMPIPE=1` で Mesa を選べます。テストのうち `flow:real` はボタン操作の合間に時計を進め、`test:live` は指定した全便を通常の時間で再生します。`REAL=1` のない従来の `shot` と `flow` は仮データ専用です。実景の確認には使いません。
+
+### 同じ視点での比較
+
+`test/shot.mjs` で修正前と修正後を同じ時刻・画質・解像度で撮影します。例では出力先をそれぞれ `shots/before/sumida-day-low` と `shots/after/sumida-day-low` とし、各ディレクトリに `124.jpg` を置きます。両方の `zoom/sumida-day-low/124.jpg` も用意すると、比較画面の「建物を拡大」で切り替えられます。拡大用の撮影は `SHOT_ZOOM=30` を付けます。
+
+```sh
+node test/compare.mjs shots/before shots/after shots/comparison.html sumida-day-low/124
+node test/compare.mjs shots/before shots/after dist/cloudflare/comparison.html sumida-day-low/124 --web
+npm run test:comparison
+```
+
+末尾に `tokyo-day-low/175` などの撮影場所と秒数を追加できます。通常は画像を埋め込んだ単体の HTML を生成します。`--web` を付けると同じフォルダに画像を書き出し、選択中の2枚だけを読み込みます。静的サイトと一緒に配信すると、比較した位置を3Dで開くリンクと、その街の搭乗画面に移るリンクも使えます。
 
 ## 公開地域の追加と検証
 
@@ -158,13 +187,15 @@ python3 scripts/routes_csv.py --output shots/routes.csv
 配布のみの街は [scripts/alternate.py](scripts/alternate.py) に登録しています。PLATEAU VIEW に追加された場合は、再生成時にそちらを優先します。香南市の建物の更新時だけ `python3 scripts/konan.py` で Overpass API を1回呼び出し、`source` に PLATEAU の香南市の建物 ID が付いた閉じた外形を抽出します。保存済みの応答には `--input /path/to/overpass.json` を使えます。ユーザーの閲覧時に Overpass API への問い合わせは発生しません。
 
 1. `catalog.py` は建築物の末端タイルが集中する領域を探し、役所の位置が分かる街ではその周辺を優先します。地理院標高タイルと建物の範囲を使って航路を作ります。島や山間部の指定点は `CENTERS`、名所は `src/highlights.json` にあります。名所の形式は URL 名、表示名、英字名、便名、中心経度・緯度、2地点の [名称、経度、緯度、目標高さ]、追加の周辺地域コードです。結果は `src/areas.json` です。
-2. `scenery.py` は周遊経路から見える隣接地域の建物や橋梁のデータを `src/scenery.json` にまとめます。`check_tiles.py` は各地域の中心に近い1ファイルを部分取得し、形式やサイズを `shots/verification.csv` に書きます。香南市は同梱した建物の出典・外形・高さと中心からの距離を検査します。`--supplementary` は軽量表示や周辺の建物、橋梁が対象です。これは配信の疎通確認です。
+2. `scenery.py` は隣接地域の建物、橋梁、軽量表示用のモデルを `src/scenery.json` に、周遊経路の外側で遠景に使う地域を `src/horizon.json` にまとめます。`check_tiles.py` は各地域の中心に近い1ファイルを部分取得し、形式やサイズを `shots/verification.csv` に書きます。香南市は同梱した建物の出典・外形・高さと中心からの距離を検査します。`--supplementary` は軽量表示や周辺の建物、橋梁が対象です。これは配信の疎通確認です。
 3. 自治体が増えたら `src/readings.json` に読みを追加し、下記の `--cities` で音声を作ります。政令指定都市の区名は `src/wardReadings.json` に入れます。通常の周遊便には `src/places.json` に2地点を [名称、経度、緯度、地表からの高さ、ひらがな、種別] で登録します。`scripts/streets.py` が地名、方角、距離を使って案内を生成します。位置や読みは地理院地図などで確認し、`--streets` で音声を作成してください。
 4. 「名所めぐり」にする場合は `places.json` と重複させず、`highlights.json` に登録します。検索用の読みは `src/sightReadings.json`、個別解説の台本は英字名とそれに `_return` を付けた2つのキーで `scripts/lines.json` に追加します。初めて収録する都道府県には少なくとも1つ、名所めぐりの便を設定してください。
-5. 案内地点を確定したら `catalog.py` と `scenery.py` を再実行します。`FLIGHT_SAMPLES=1` で各便の経路を保存し、`check_terrain.py` で発着場、機体と地表との間隔、案内地点への見通しを検査します。建物や樹木による視線の遮蔽は対象外です。別途 `check_buildings.py` は0.5秒ごとの機体の位置に対して建物・橋の末端タイルの範囲を調べます。水平方向に21 m、垂直方向に10 mの余裕を取ってタイルに近づく場合は、該当する b3dm を取得して棟ごとに再検査します。現在の詳細検査は座標の変換に CESIUM_RTC を使用する単一メッシュの Draco データに対応し、それ以外の形式で詳細検査が必要な場合は停止します。`routes_csv.py` は配信の検査結果と便の情報を一覧にします。配信先が決まっていれば `--base https://example.com/` で URL を指定できます。
+5. 案内地点を確定したら `catalog.py` と `scenery.py` を再実行します。`FLIGHT_SAMPLES=1` で各便の経路を保存し、`check_terrain.py` で発着場、機体と地表との間隔、案内地点への見通しを検査します。建物や樹木による視線の遮蔽は対象外です。別途 `check_buildings.py` は0.5秒ごとの機体の位置に対して建物・橋の末端タイルの範囲を調べます。バルコニーと屋上設備の張り出しも考慮して水平方向に22.5 m、垂直方向に16 mの余裕を取ってタイルに近づく場合は、該当する b3dm を取得して棟ごとに再検査します。現在の詳細検査は座標の変換に CESIUM_RTC を使用する単一メッシュの Draco データに対応し、それ以外の形式で詳細検査が必要な場合は停止します。`routes_csv.py` は配信の検査結果と便の情報を一覧にします。配信先が決まっていれば `--base https://example.com/` で URL を指定できます。
 6. ビルドとブラウザ検査で実際の見え方を確認します。待機画面の写真を更新するときは `SAVE_COVER=shots/city.webp` を付けて `REAL=1 node test/shot.mjs title` を実行し、描画内容を確認してから `src/assets` と `src/photos.js` を更新します。
 
 全国地図の輪郭を更新する場合は、GDAL の Python バインディングを用意し、上記の国土数値情報から取得したデータを `python3 scripts/japan.py /path/to/N03-20250101_prefecture.geojson` で変換します。通常のビルドには不要です。
+
+CSV の末尾には各便の「見どころ①」「見どころ②」を昼の晴天で開くリンクが入ります。時刻は `viewpoints` から書き出した値を使い、896か所すべてで機長の案内中に対象を向く区間に収まることを確認します。
 
 ## 静的サイト用のビルド
 
@@ -183,7 +214,16 @@ node test/japan-film.mjs shots/japan-film
 python3 test/movie-check.py shots/japan-film/reel shots/japan-film/minatobi-japan.mp4
 ```
 
-出力は45秒の `shots/japan-film/minatobi-japan.mp4` です。ほかの街で全行程を収録する場合は下記の `node test/movie.mjs` の行に `SHOT_CITY=sumida` のように英字名か5桁の地域コードを付け、プランは `city` を指定します。音声・動画の書き出し時は収録先の設定を引き継ぎます。
+出力は45秒の `shots/japan-film/minatobi-japan.mp4` です。標準画質で1920×1080、24 fps の試乗映像を作る場合は、別の出力先を指定して `MOVIE_FULL_HD=1 node test/japan-film.mjs shots/film-hd` を実行します。ほかの街で全行程を収録する場合は下記の `node test/movie.mjs` の行に `SHOT_CITY=sumida` のように英字名か5桁の地域コードを付け、プランは `city` を指定します。音声・動画の書き出し時は収録先の設定を引き継ぎます。
+
+建物に寄って見る45秒版は、押上・蒲田・竹原・丸の内・梅田を収録します。各場面で機内カメラのズームを変えてから、その画角に合わせて建物を読み込みます。`MOVIE_ZOOM` で個別に収録するときの範囲はアプリと同じ −12〜30 です。
+
+```sh
+npm run test:film-routes
+export CHROME_PATH=/usr/bin/chromium SHOT_HTTP=1 REAL=1
+MOVIE_BUILDINGS=1 MOVIE_FULL_HD=1 node test/japan-film.mjs shots/buildings
+python3 test/movie-check.py shots/buildings/reel shots/buildings/minatobi-buildings.mp4
+```
 
 ### 横浜港の全行程とダイジェスト
 

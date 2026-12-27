@@ -1,4 +1,5 @@
 import { current, regional, areasByCode } from './destinations.js';
+import horizon from './horizon.json' with {type:'json'};
 import scenery from './scenery.json' with {type:'json'};
 
 // ローカル座標は x=東, y=上, z=南。高さは楕円体高、単位はメートル。
@@ -15,14 +16,19 @@ export const PAD = regional ? {
 const API = 'https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/';
 function surroundings(d) {
   const districts=[d.code,...d.neighbors].map((id,i)=>({
-    ...areasByCode.get(id),id,error:i===0 ? 22 : 42,need:i===0,
+    ...areasByCode.get(id),id,balanced:i===0 ? scenery.balanced[id] : undefined,error:i===0 ? 22 : 42,need:i===0,
   }));
   const extra=scenery.views[d.code];
   for(const [id,level] of extra?.adjacent || []){
     const a=areasByCode.get(id);
-    districts.push({id,level,source:a.source,url:a.simple || a.url,glb:a.glb,error:56,need:false});
+    districts.push({id,level,adjacent:true,source:a.source,url:a.simple || a.url,glb:a.glb,error:56,need:false});
   }
   if(extra?.bridge)districts.push({id:'bridge',...scenery.structures[extra.bridge],error:28,plain:true,need:false});
+  // 数km先の市街地は外形だけを使う。飛行範囲と重なる区域はここには含めない。
+  for(const [i,id] of (horizon[d.code]||[]).entries()) {
+    const a=areasByCode.get(id);
+    districts.push({id,level:i<5?0:1,url:a.simple||a.url,glb:a.glb,need:false,distant:true});
+  }
   return districts;
 }
 export const BUILDINGS = regional ? surroundings(current) : [
@@ -42,7 +48,24 @@ export const DEM_URL = (z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/${regi
 
 // texK: 元の写真テクスチャを縮める比率。原寸だと横浜だけでGPUメモリ10GBを超える
 export const QUALITY = {
-  low:    { label: '軽い', level: 0, texK: 1 / 8, pr: 0.8,  msaa: 0, clouds: null,     refl: 0.33, orthoRes: 256, lru: 0.9e9 },
-  medium: { label: '標準', level: 1, texK: 1 / 4, pr: 1.0,  msaa: 0, clouds: 'low',    refl: 0.5,  orthoRes: 256, lru: 2.2e9 },
-  high:   { label: '高い', level: 1, texK: 0.36,  pr: 1.25, msaa: 4, clouds: 'medium', refl: 0.6,  orthoRes: 512, lru: 4.2e9 },
+  low:    { label: '軽い', level: 0, texK: .19, photoTiles: 16, cityDepth: 2048, pr: 1.0,  msaa: 0, clouds: null,     refl: 0.33, orthoRes: 256, lru: 0.9e9 },
+  medium: { label: '標準', level: 1, texK: .335, photoTiles: 16, detailTiles: 6, cityDepth: 3072, pr: 1.0,  msaa: 0, clouds: 'low',    refl: 0.5,  orthoRes: 256, lru: 2.2e9 },
+  high:   { label: '高い', level: 1, texK: .5, photoTiles: 16, detailTiles: 8, cityDepth: 4096, pr: 1.25, msaa: 4, clouds: 'medium', refl: 0.6,  orthoRes: 512, lru: 4.2e9 },
 };
+
+// 目印の対岸を丸ごと飛ばして、その先だけ建物が見えるのを防ぐ。
+// 軽量画質でも、遠景と同じ読み込み上限の中で隣接地域を先に割り当てる。
+export function buildingsForQuality(quality, districts=BUILDINGS) {
+  const result=[];
+  let remaining=quality.compact?2:quality.level===0?5:Infinity;
+  for(const b of districts){
+    const edge=b.adjacent && b.level>quality.level;
+    if(!edge && (b.level||0)>quality.level)continue;
+    if(edge || b.distant){
+      if(remaining<=0)continue;
+      remaining--;
+    }
+    result.push(edge?{...b,distant:true}:b);
+  }
+  return result;
+}

@@ -91,6 +91,8 @@ def supplementary(areas):
         urls=[]
         if 'simple' in a:
             urls.append(a['simple'])
+        if code in scenery.get('balanced',{}):
+            urls.append(scenery['balanced'][code])
         if 'bridge' in extra:
             urls.append(scenery['structures'][extra['bridge']]['url'])
         for url in urls:

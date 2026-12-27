@@ -117,6 +117,12 @@ export function interfaceFor(app, quality) {
     $('plans').append(b);
   }
   atlas(app,stopSample);
+  const booking=$('bookingToggle');
+  function options(open) {
+    booking.setAttribute('aria-expanded',String(open));
+    $('changeOptions').textContent=open?'閉じる':'プラン変更';
+  }
+  booking.onclick=()=>options(booking.getAttribute('aria-expanded')!=='true');
   function loadPhoto() {
     if ($('poster').firstChild) return;
     $('poster').innerHTML='<svg viewBox="-2200 -1400 4400 2800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+imagery(-2200,-1400,4400,2800,15)+'</svg>';
@@ -147,6 +153,8 @@ export function interfaceFor(app, quality) {
       document.querySelectorAll('button[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===c[attr])));
     }
     $('clockLabel').textContent=TIMES[c.time].label+' 発';
+    $('chosenConditions').innerHTML=icon(c.weather==='clear'?c.time:c.weather)+TIMES[c.time].name+'・'+WEATHER[c.weather].name;
+    $('chosenDuration').textContent=duration(p.T.end);
     $('summary').textContent=p.name+'　｜　'+km(p)+'　｜　最高高度 '+p.alt+' m';
     $('flightName').textContent=p.name;
     $('chartName').textContent=p.name;
@@ -165,6 +173,7 @@ export function interfaceFor(app, quality) {
   }
   function chart(visible) {
     $('chart').hidden=!visible;
+    $('openScene').hidden=app.state!=='title';
     $('title').classList.toggle('chart-open',visible);
     for(const id of ['showMap','bMap']) $(id).setAttribute('aria-expanded',String(visible));
     updateMap();
@@ -208,8 +217,32 @@ export function interfaceFor(app, quality) {
   const act=k=>{if(app.state!=='fly')return;actions[k]();controls();reveal();};
   for(const k of Object.keys(actions)) $('b'+k.toUpperCase()).onclick=()=>act(k);
   $('resume').onclick=()=>act('p');
+  $('openScene').onclick=()=>app.showScene();
+  $('closeScene').onclick=()=>app.home();
+  $('prevScene').onclick=()=>app.stepScene(-1);
+  $('nextScene').onclick=()=>app.stepScene(1);
+  $('zoomOut').onclick=()=>zoom(look.zoom-10);
+  $('zoomIn').onclick=()=>zoom(look.zoom+10);
+  const resetView=()=>{app.gazeAuto=true;zoom(0);};
+  $('resetScene').onclick=resetView;
   addEventListener('keydown',e=>{
-    if(e.key==='Escape')chart(false);
+    if(app.state==='scene'){
+      if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
+      if(e.key==='Escape')app.home();
+      if(e.key==='ArrowLeft')app.stepScene(-1);
+      if(e.key==='ArrowRight')app.stepScene(1);
+      if(e.key==='+'||e.key==='=')zoom(look.zoom+10);
+      if(e.key==='-')zoom(look.zoom-10);
+      if(e.key==='0')resetView();
+      return;
+    }
+    if(e.key==='Escape'){
+      if(app.state==='title' && $('chart').hidden && !$('atlas').open &&
+        booking.offsetWidth && booking.getAttribute('aria-expanded')==='true'){
+        options(false);
+        booking.focus({preventScroll:true});
+      }else chart(false);
+    }
     if(app.state!=='fly'||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
     if(e.key===' '&&e.target.tagName==='BUTTON')return;
     const k=e.key===' '?'p':e.key.toLowerCase();
@@ -217,27 +250,56 @@ export function interfaceFor(app, quality) {
   });
   addEventListener('pointermove',()=>{if(app.state==='fly')reveal();});
   const cv=$('view'),look=app.look;
-  let last=null;
+  const contacts=new Map();
+  const canLook=()=>app.state==='fly'||app.state==='scene';
+  const zoom=v=>{
+    look.zoom=Math.max(-12,Math.min(30,v));
+    if(app.state==='scene'&&app.scene.live)$('sceneStatus').hidden=true;
+  };
+  if(matchMedia('(pointer: coarse)').matches)$('hint').textContent='ドラッグで見回す　2本指で拡大';
   cv.onpointerdown=e=>{
-    if(app.state!=='fly')return;
-    reveal();last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.classList.add('drag');
+    if(!canLook()||contacts.size>=2)return;
+    if(app.state==='fly')reveal();
+    if(app.state==='scene'&&app.scene.live)$('sceneStatus').hidden=true;
+    contacts.set(e.pointerId,[e.clientX,e.clientY]);
+    cv.setPointerCapture(e.pointerId);cv.classList.add('drag');
   };
   cv.onpointermove=e=>{
-    if(!last)return;
-    const k=app.camera.fov/innerHeight*Math.PI/180;
+    const last=contacts.get(e.pointerId);
+    if(!last||!canLook())return;
+    const k=(55-look.zoom)/innerHeight*Math.PI/180;
+    const dx=e.clientX-last[0],dy=e.clientY-last[1];
+    let pan=1;
+    if(contacts.size===2) {
+      const [a,b]=contacts.values();
+      const other=a===last?b:a;
+      const old=Math.hypot(last[0]-other[0],last[1]-other[1]);
+      const distance=Math.hypot(e.clientX-other[0],e.clientY-other[1]);
+      // 2本指の間隔に比例するよう、倍率を画角に変換する。
+      if(Math.min(old,distance)>8) {
+        const scale=Math.tan((55-look.zoom)*Math.PI/360)*old/distance;
+        zoom(55-Math.atan(scale)*360/Math.PI);
+      }
+      pan=.5;
+    }
     app.gazeAuto=false;
-    look.yaw=Math.max(-2.65,Math.min(2.65,look.yaw-(e.clientX-last[0])*k));
-    look.pitch=Math.max(-1.25,Math.min(1.1,look.pitch+(e.clientY-last[1])*k));
-    last=[e.clientX,e.clientY];$('hint').style.opacity=0;
+    look.yaw=Math.max(-2.65,Math.min(2.65,look.yaw-dx*k*pan));
+    look.pitch=Math.max(-1.25,Math.min(1.1,look.pitch+dy*k*pan));
+    last[0]=e.clientX;last[1]=e.clientY;$('hint').style.opacity=0;
   };
-  cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>{last=null;cv.classList.remove('drag');};
-  cv.ondblclick=()=>act('c');
+  cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{
+    contacts.delete(e.pointerId);
+    if(!contacts.size)cv.classList.remove('drag');
+  };
+  cv.ondblclick=()=>app.state==='scene'?resetView():act('c');
   cv.addEventListener('wheel',e=>{
-    if(app.state!=='fly')return;
-    e.preventDefault();look.zoom=Math.max(-12,Math.min(30,look.zoom-e.deltaY*.02));
+    if(!canLook())return;
+    e.preventDefault();zoom(look.zoom-e.deltaY*.02);
   },{passive:false});
   function state() {
     const flying=app.state==='fly';
+    if(!flying){contacts.clear();cv.classList.remove('drag');}
+    $('sceneTools').hidden=app.state!=='scene';
     $('title').hidden=app.state!=='title';$('hud').hidden=!flying;$('end').hidden=app.state!=='done';
     $('fade').style.opacity=flying?1:0;$('cups').style.opacity=0;
     $('hint').style.opacity=1;$('toast').classList.remove('visible');
@@ -247,7 +309,8 @@ export function interfaceFor(app, quality) {
       if(!app.manual) $('tripCount').textContent='遊覧済み　'+record(current,app.plan.id)+' / '+totalFlights+' 便';
       $('again').focus({preventScroll:true});
     }
-    if (app.state==='title') $('go').focus({preventScroll:true});
+    if (app.state==='title') {options(false);$('go').focus({preventScroll:true});}
+    if (app.state==='scene') $('closeScene').focus({preventScroll:true});
   }
   function tick(t, cue) {
     $('remain').textContent='残り '+clock(Math.ceil(app.plan.T.end-t));

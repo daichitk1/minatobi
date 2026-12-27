@@ -45,12 +45,52 @@ def surround(code,a,areas,bounds):
         if near>a['radius']+160 or by_pad(regions,a):
             continue
         visible=any(distances(regions,p[1],p[2]).min()<100 for p in sights)
-        if not visible and (near>a['radius'] or fixed):
+        # 遠景が始まる位置まで切れ目を作らない。固定の隣接地域が既にある便でも
+        # 反対岸を別の区が占めることがある（例・大通公園から見た豊平区）。
+        if not visible and near>=a['radius']+40:
             continue
-        # 目印が別の街にある場合は軽量画質でも含める。遠い街は標準画質以上。
+        # 軽量画質では、案内地点と離れた隣接地域も、まず遠景の枠を使って表示する。
         quality=int(not visible and near>650)
         priority.append((quality,not visible,near,other))
-    return [[k,q] for q,_,_,k in sorted(priority)[:max(0,2-len(fixed))]]
+    return [[k,q] for q,_,_,k in sorted(priority)]
+
+
+def skyline(code,a,areas,bounds,excluded,large):
+    # 空中から見える数km先の都市部も補う。周遊の範囲外だけを対象にし、
+    # 既に表示する区域や、軽量な外形が用意されていない多階層 GLB は除く。
+    priority=[]
+    for k,d in areas.items():
+        if k==code or k in excluded or k in large or d.get('source'):
+            continue
+        if d.get('glb') and not d.get('simple'):
+            continue
+        if abs(a['lat']-d['lat'])>.55 or abs(a['lon']-d['lon'])>.65:
+            continue
+        regions=bounds[k]
+        delta=distances(regions,a['lon'],a['lat'])
+        distance=delta.min()
+        if distance<a['radius']+40 or distance>8500:
+            continue
+        visible=regions[delta<10500]
+        # 整備範囲が広く高さのある市街地を優先。
+        height=float((visible[:,5]-visible[:,4]).max())
+        if distance>4400 and height<58:
+            continue
+        priority.append((distance-min(1700,height*9)-min(450,len(visible)*8),k))
+    return [k for _,k in sorted(priority)[:8]]
+
+
+def compact_model(main,coarse,box):
+    # 1棟単位に分割されたLOD3は、遠景の住宅を表示するだけで数千回の描画が必要。
+    # 同一年度で上端も揃う場合は、軽量・標準画質用に街区単位の写真付きLOD2を選ぶ。
+    if len(box)<1500 or not coarse or coarse['file_size']>250e6 or not coarse['texture']:
+        return None
+    if main.get('year')!=coarse.get('year'):
+        return None
+    other=cat.bounds(coarse)
+    if len(other)>.4*len(box) or abs(other[:,5].max()-box[:,5].max())>1:
+        return None
+    return coarse['url']
 
 
 def bridges_for(a,bridges):
@@ -83,10 +123,21 @@ def main():
             return cat.bounds(selected[k])
         bounds=dict(zip(areas,pool.map(buildings,areas)))
     views={}
+    horizons={}
     structures={}
+    balanced={}
+    large={k for k,a in areas.items() if by_id.get(k+'_bldg_lod1',{}).get('file_size',0)>250e6}
     for code,a in areas.items():
+        if a['lod']==3 and not a.get('glb'):
+            url=compact_model(selected[code],by_id.get(code+'_bldg_lod2'),bounds[code])
+            if url:
+                balanced[code]=url
         adjacent=surround(code,a,areas,bounds)
         bridge=bridges_for(a,bridges)
+        fixed=cat.FEATURES.get(code,[])[8:]
+        background=skyline(code,a,areas,bounds,{*fixed,*(k for k,_ in adjacent)},large)
+        if background:
+            horizons[code]=background
         if not adjacent and not bridge:
             continue
         views[code]={}
@@ -96,7 +147,10 @@ def main():
             views[code]['bridge']=bridge
             record=by_id[bridge]
             structures[bridge]={'url':record['url'],'level':int(record['file_size']>80e6)}
-    data={'views':views,'structures':structures}
+    data={'views':views,'structures':structures,'balanced':balanced}
+    print('街区単位の写真付きLOD2',list(balanced))
+    (cat.ROOT/'src/horizon.json').write_text(json.dumps(horizons,indent=2)+'\n')
+    print(len(horizons),'地域に遠景')
     (cat.ROOT/'src/scenery.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
     print(len(views),'地域に追加の背景',len(structures),'件の橋梁データ')
 
