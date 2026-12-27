@@ -2,8 +2,8 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body,html{height:100%;margin:0;background:#101826;color:var(--ink);overflow:hidden;font:15px/1.6 "Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans CJK JP",system-ui,sans-serif}
-button,select{color:inherit;font:inherit;cursor:pointer;background:none;border:none;padding:0;letter-spacing:.03em;touch-action:manipulation}
-button{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+button,select,#choose{color:inherit;font:inherit;cursor:pointer;background:none;border:none;padding:0;letter-spacing:.03em;touch-action:manipulation}
+button,#choose{display:inline-flex;align-items:center;justify-content:center;gap:9px}
 button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #ffdc92;outline-offset:4px}
 button:disabled{cursor:wait}
 button:hover:not(:disabled){background-color:#ffffff14}
@@ -266,7 +266,8 @@ h3{font-size:14px;letter-spacing:.08em;font-weight:500}
 }
 
 /* 遊覧エリア */
-#choose{margin-left:auto;margin-right:12px;border:1px solid #ffdb986e;border-radius:7px;padding:0 14px;height:39px;font-size:14px;background:#151e28bf;color:#ffe0ad;backdrop-filter:blur(12px)}
+#title[aria-busy=true] :is(.map-trigger,.booking,#quality){visibility:hidden}
+#choose{text-decoration:none;margin-left:auto;margin-right:12px;border:1px solid #ffdb986e;border-radius:7px;padding:0 14px;height:39px;font-size:14px;background:#151e28bf;color:#ffe0ad;backdrop-filter:blur(12px)}
 #choose:hover{background:#493728}
 #choose i:last-child{font-size:11px}
 #atlas{background:#101d2bf7;color:var(--ink);border:1px solid #c5def036;border-radius:20px;padding:24px 26px;width:min(760px,94vw);height:min(720px,89dvh);box-shadow:0 22px 110px #020b16aa;overflow:hidden}

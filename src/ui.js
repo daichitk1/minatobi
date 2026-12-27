@@ -162,6 +162,8 @@ export function interfaceFor(app, quality) {
     $('endText').textContent=p.name+'　'+duration(p.T.end)+'の遊覧を終えました。\n'+TIMES[c.time].name+'・'+WEATHER[c.weather].name+'　／　飛行距離 '+km(p);
     if(mappedPlan!==p) { mapFor(p); mappedPlan=p; }
     updateMap();
+    // 最初のプランと試聴用の台詞がそろってから操作を表示する。
+    $('title').removeAttribute('aria-busy');
   }
   function updateMap() {
     const moving=app.state==='fly', f=app.heli, p=app.plan;
