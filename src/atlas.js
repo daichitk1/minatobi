@@ -114,10 +114,17 @@ export function atlas(app, stopSample) {
     map.toggle(params.get('map')==='1');
     return;
   }
-  $('nextCity').onclick=$('choose').onclick=$('changeCity').onclick=()=>{
+  const openAtlas=()=>{
     stopSample();
     results();
     dialog.showModal();
+  };
+  $('nextCity').onclick=$('changeCity').onclick=openAtlas;
+  $('choose').setAttribute('aria-haspopup','dialog');
+  $('choose').onclick=e=>{
+    if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)return;
+    e.preventDefault();
+    openAtlas();
   };
   $('dismiss').onclick=()=>dialog.close();
   dialog.onclick=e=>{ if(e.target===dialog) {

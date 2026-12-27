@@ -11,17 +11,17 @@
 <body>
 <canvas id="view" aria-label="機内からの街の景色。ドラッグで見回し、ホイールか2本指で拡大できます。"></canvas>
 <div id="poster"></div><div id="fade"></div><div id="cups"></div>
-<section id="title" aria-label="フライトの選択">
+<section id="title" aria-label="フライトの選択" aria-busy="true">
   <header class="top">
     <div class="brand"><span>港灯</span><span>MINATOBI</span></div>
-    <button id="choose" aria-haspopup="dialog"><i data-icon="pin"></i>街を選ぶ<i data-icon="down"></i></button>
+    <a id="choose" href="?city=all"><i data-icon="pin"></i>街を選ぶ<i data-icon="down"></i></a>
     <label id="quality"><i data-icon="quality"></i><span>画質</span><select id="qSelect" aria-label="画質"><option value="low">軽い</option><option value="medium">標準</option><option value="high">高い</option></select><i data-icon="down"></i></label>
   </header>
   <div class="welcome">
     <div class="intro">
       <div class="overline"><span></span>HELICOPTER TOUR</div>
       <h1>ヘリ遊覧</h1>
-      <p id="summary"></p>
+      <p id="summary">フライトを準備しています</p>
       <button id="showMap" class="map-trigger" aria-controls="chart" aria-expanded="false"><i data-icon="map"></i>航路を見る<i data-icon="chevron"></i></button>
       <button id="showStreet" class="map-trigger" aria-controls="sceneTools"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 10l2-5h12l2 5 2 2v6H2v-6l2-2h16M5 14h2m10 0h2M5 18v2m14-2v2"/></svg>街角を見る<i data-icon="chevron"></i></button>
     </div>

@@ -44,6 +44,27 @@ try {
   console.log('初回一覧',bytes,'bytes',photos.length,'枚');
   assert.equal(photos.length,6);
   assert.ok(!requests.some(k=>k.startsWith('minatobi-main-')||bank.includes(k)||local.includes(k)) && bytes<2500000);
+  // 3Dの分割ファイルが届くまで試聴などは表示しない。街の一覧には直接移動できる。
+  const main='**/minatobi-main-*.js';
+  const delayed=Promise.withResolvers();
+  await page.route(main,async r=>{
+    await delayed.promise;
+    await r.abort();
+  },{times:1});
+  try {
+    await Promise.all([page.waitForRequest(main),page.goto(base+'?city=sumida&time=day&street=1',{waitUntil:'domcontentloaded'})]);
+    for(const width of [1280,390]){
+      await page.setViewportSize({width,height:800});
+      assert.ok(await page.isVisible('#choose'));
+      for(const id of ['listen','showMap','showStreet','qSelect','bookingToggle','go']){
+        assert.ok(await page.isHidden('#'+id),id+' の準備前の表示');
+      }
+    }
+    await page.click('#choose');
+    await page.waitForSelector('.directory #results');
+    assert.equal(page.url(),base+'?city=all&time=day');
+  } finally { delayed.resolve(); }
+  console.log('3Dの読み込み前も全国一覧に移動可能、初期化前の操作は非表示');
   for(const code of ['13101','01103',null,'13107']){
     requests=[];
     missing=code==='13107';
