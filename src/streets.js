@@ -7,6 +7,7 @@ import {
 import { drop, tileX, tileY } from './geo.js';
 import { ORIGIN, SEA_Y } from './config.js';
 import { photoGrid } from './cityPhoto.js';
+import { collectRoad, roadNetwork, surfaceRoad } from './roadNetwork.js';
 
 // 地理院地図Vector の道路中心線・幅員区分・水域を１枚にまとめる。
 // R=道路、G=区画線（Rの低い場所は線路）、B=水面。市街地を外れたら空中写真に戻す。
@@ -43,8 +44,9 @@ export function roadside(line,width,add) {
   }
 }
 
-function paintTile(bytes,ctx,xOffset,yOffset,sx,sy,lights) {
+function paintTile(bytes,ctx,xOffset,yOffset,sx,sy,lights,segments,blocks) {
   const {layers}=new VectorTile(new Pbf(new Uint8Array(bytes)));
+  const bounds=[xOffset/sx,yOffset/sy,(xOffset+1)/sx,(yOffset+1)/sy];
   const paths=[];
   const path=(f,width=0)=>{
     const p=new Path2D();
@@ -54,8 +56,9 @@ function paintTile(bytes,ctx,xOffset,yOffset,sx,sy,lights) {
       p.moveTo(line[0].x*k,line[0].y*k);
       for(let i=1;i<line.length;i++)p.lineTo(line[i].x*k,line[i].y*k);
       if(f.type===3)p.closePath();
-      if(width>=7.4){
+      if(width>=4){
         const coords=line.map(p=>[(xOffset+p.x*k)/sx,(yOffset+p.y*k)/sy]);
+        if(surfaceRoad(f.properties))collectRoad(segments,coords,width,bounds);
         roadside(coords,width,(x,z)=>{
           // 地図タイルの縁ではみ出した線分は隣のタイルが受け持つ。
           if(x*sx<xOffset||x*sx>=xOffset+1||z*sy<yOffset||z*sy>=yOffset+1)return;
@@ -67,6 +70,27 @@ function paintTile(bytes,ctx,xOffset,yOffset,sx,sy,lights) {
   };
   ctx.save();
   try {
+    // 建物の平面だけを小さな別マスクに取る。緑地や通り沿いの樹木を
+    // 壁の中に植えず、PLATEAU の 3D タイルの取得順にも依存しない。
+    if(layers.building){
+      const shapes=new Path2D();
+      for(let i=0;i<layers.building.length;i++){
+        const f=layers.building.feature(i);
+        if(f.type!==3)continue;
+        const k=1/f.extent;
+        for(const ring of f.loadGeometry()){
+          if(ring.length<3)continue;
+          shapes.moveTo(ring[0].x*k,ring[0].y*k);
+          for(let j=1;j<ring.length;j++)shapes.lineTo(ring[j].x*k,ring[j].y*k);
+          shapes.closePath();
+        }
+      }
+      blocks.save();
+      blocks.translate(xOffset,yOffset);
+      blocks.beginPath();blocks.rect(0,0,1,1);blocks.clip();
+      blocks.fill(shapes,'evenodd');
+      blocks.restore();
+    }
     ctx.translate(xOffset,yOffset);
     ctx.beginPath();
     ctx.rect(0,0,1,1);
@@ -128,12 +152,16 @@ export async function cityStreets(shared,quality,limit) {
   canvas.width=canvas.height=size;
   const ctx=canvas.getContext('2d',{alpha:false});
   ctx.setTransform(size/(2*gx),0,0,size/(2*gy),size/2,size/2);
+  const n=Math.min(size,3072),silhouette=document.createElement('canvas');
+  silhouette.width=silhouette.height=n;
+  const blocks=silhouette.getContext('2d',{willReadFrequently:true});
+  blocks.setTransform(n/(2*gx),0,0,n/(2*gy),n/2,n/2);
   const queue=[];
   for(let y=Math.floor(cy-gy);y<=Math.floor(cy+gy);y++){
     for(let x=Math.floor(cx-gx);x<=Math.floor(cx+gx);x++)queue.push({x,y});
   }
   let available=0,roads=0;
-  const lights=[];
+  const lights=[],segments=[];
   const requested=queue.length;
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),26000);
   try {
@@ -145,7 +173,7 @@ export async function cityStreets(shared,quality,limit) {
           const res=await fetch(url,{signal:abort.signal,priority:'low'});
           if(!res.ok)continue;
           const bytes=await res.arrayBuffer();
-          roads+=paintTile(bytes,ctx,x-cx,y-cy,xf.x,xf.y,lights);
+          roads+=paintTile(bytes,ctx,x-cx,y-cy,xf.x,xf.y,lights,segments,blocks);
           available++;
         } catch { /* 欠測区間は背景の空中写真と標高から得た水際を使う。 */ }
       }
@@ -159,8 +187,15 @@ export async function cityStreets(shared,quality,limit) {
     shared.uniforms.uStreets.value=tex;
     shared.uniforms.uStreetGrid.value.copy(grid);
     shared.lightSites=lights;
+    shared.roads=roadNetwork(segments);
+    const pixels=blocks.getImageData(0,0,n,n).data;
+    const occupied=new Uint8Array(n*n);
+    for(let i=0;i<occupied.length;i++)occupied[i]=pixels[i*4+3];
+    silhouette.width=silhouette.height=1;
+    const occupiedAt=(x,z)=>occupied[Math.floor(n*(.5+x*grid.x))+n*Math.floor(n*(.5+z*grid.y))]>56;
+    shared.roads.occupied=occupiedAt;
   }
-  return {available,requested,roads};
+  return {available,requested,roads,routes:shared.roads?.roads.length||0,signals:shared.roads?.lights.length||0};
 }
 
 // 照明の現況データではなく、道路形状に沿う夜間の演出。昼間は描画しない。

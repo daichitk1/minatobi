@@ -51,6 +51,25 @@
 
 発着場は架空の屋上です。全域の建物や実在の発着地・飛行制限を再現するものではありません。航空用途には使用できません。建築物データは整備当時のもので、自治体の区名もその時点の表記です。橋や史跡などは地表の写真のみで表現されることがあります。
 
+### 街角で車の流れを見る
+
+搭乗前の「街角を見る」で交差点の近くまで降りられます。画面が狭い場合は「航路を見る」からも開けます。画面下の左右の矢印で別の通りへ移動し、「上空へ」で航路上の景色に戻ります。ドラッグで向きを変え、ホイールや2本指で近づけます。中央の照準ボタンで初めの向きと倍率に戻ります。街角を開いている間は飛行位置と太陽の向きを固定し、車や歩行者、雨粒は動き続けます。
+
+| 見どころ | URL に付ける指定 |
+| --- | --- |
+| 東京・墨田で青信号を待つ車列 | `?city=sumida&time=day&weather=clear&street=1&view=90&zoom=28` |
+| 墨田の別の交差点を拡大 | `?city=sumida&time=day&weather=clear&street=2&view=95&zoom=35` |
+| 雨の札幌で路面に映るライト | `?city=sapporo&time=day&weather=rain&street=2&view=92&zoom=33` |
+| 大阪・梅田の夜の通り | `?city=osaka&time=night&weather=clear&street=1&view=96&zoom=26` |
+| 利島の曲がりくねった道 | `?city=13362&time=day&weather=clear&street=1&view=70&zoom=23` |
+| 青ヶ島の集落を通る坂道 | `?city=13402&time=day&weather=clear&street=1&view=70&zoom=23` |
+
+地理院地図Vector の道路中心線と幅員を基に左側通行の車線を作り、乗用車や軽自動車、タクシー、バン、トラック、バスを走らせます。車体の長さに合わせて車間を空け、赤信号で減速して止まり、青信号で順番に発進します。交差点の形と車間に余裕があるところでは、一部の車がウインカーを出して左折します。
+
+歩行者は歩道を歩き、信号を待って横断歩道を渡ります。雨の日は傘を差し、暗くなると人通りが減って看板や車のライトが点灯します。道路沿いの建物には架空の店名や広告を掲げ、街路樹や小さな駐車場も補っています。離島など細い道だけの地域では車を一方向に流し、路肩に反射標や防犯灯を置きます。
+
+車や人の位置・交通量、信号、区画線、標識や店舗は作品内の演出です。実際の交通情報や道案内には使えません。橋やトンネルなど路面の高さを推定しにくい区間は車の走行対象から外しています。街角の数や並びは読み込めた道路・建物により変わります。適した道路がないときは上空から表示します。
+
 ### 建物の外観と画質
 
 搭乗前に「航路を見る」から「3Dで見渡す」を選ぶと、街の上空で視点を止めて建物を見られます。ドラッグで見回し、ホイールや2本指で拡大・縮小できます。左右の矢印で3つの地点を移動し、中央の照準ボタンで正面に戻せます。音声は流れず、遊覧済みの記録にも含まれません。「遊覧プランへ」で便や時間帯を変更できます。
@@ -133,6 +152,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 - `time` は `morning`、`day`、`dusk`、`night`
 - `weather` は `clear`、`cloudy`、`rain`
 - `q` は `low`、`medium`、`high`
+- `street` は街角の番号（1〜6）です。`view` を併記すると、その秒数から交通の時計が動きます。
 - `view` は街を見渡す位置を搭乗開始からの秒数で指定します。`zoom` は通常の縦画角 55 度から引く値で、−12〜40 に制限します。`?city=sumida&time=day&weather=clear&view=124&zoom=40` で墨田の住宅街を最大倍率で開けます。
 
 `npm test` は横浜の3コースを毎秒30点、全国448コースを毎秒10点で検査し、全時間帯・天気で台詞の時刻、字幕、音声素材を照合します。また、各地域の案内中の視線を0.25秒ごとに確認します。遮蔽物や実景の描画は別途ブラウザで確認します。次は Linux の Chromium を使う例です。通常の GPU 環境では `SHOT_LLVMPIPE` は不要です。
@@ -147,6 +167,7 @@ npm run test:site
 npm run test:board -- tokyo
 SHOT_ASSETS=1 npm run test:board -- 34203
 SHOT_ASSETS=1 npm run test:scene -- sumida
+SHOT_ASSETS=1 npm run test:street -- sumida
 SHOT_CITY=tokyo npm run test:live
 REAL=1 node test/shot.mjs title,70 low "&city=sumida&time=morning" 1280x720
 REAL=1 SHOT_HDR=1 SHOT_ZOOM=30 node test/shot.mjs 70 low "&city=13111&time=day&weather=clear" 1440x810
@@ -159,6 +180,16 @@ REAL=1 node test/shot.mjs title,75,100,200 medium "&plan=bridge&time=day&weather
 `SHOT_HTTP=1` は HTML 本体だけを Playwright のローカル応答で渡します。`SHOT_ASSETS=1` では分割した静的サイト版を同様に検査します。`test:map` は4種類の画面で地図の全選択肢をたどります。`test:site` は全便の音声ファイル、初期読み込みの範囲、WebGL や通信が使えないときの表示を確認します。全国便は通常3配信元、香南市は2配信元、横浜港は4配信元から地図を取得します。`SHOT_DIR` で保存先を変更できます。ソフトウェア描画時は `SHOT_LLVMPIPE=1` で Mesa を選べます。テストのうち `flow:real` はボタン操作の合間に時計を進め、`test:live` は指定した全便を通常の時間で再生します。`REAL=1` のない従来の `shot` と `flow` は仮データ専用です。実景の確認には使いません。
 
 `SHOT_HDR=1` は大気散乱の前に描画結果の全画素を読みます。遠景の建物や細い壁の計算で、色に NaN または無限大が含まれるとテストが失敗します。
+
+### 保存済みの道路で走行を検査する
+
+地理院地図Vector の道路タイルを保存している場合は、`14/{x}/{y}.pbf` の親ディレクトリを指定します。各地域の中心から東西南北に約 2.3 km の範囲にかかるタイルのうち、手元にある分を使います。通信は行いません。地域の指定を省くと全国448地域が対象です。
+
+```sh
+node test/road-sample.mjs /path/to/experimental_bvmap sumida osaka 13402
+```
+
+街角の候補を選べること、近くを車が走ることを確認します。信号の一周期を 0.12 秒刻みで調べ、出現・退出時の薄い車を除いて、車体の向きに合わせた長方形同士の重なりを検出します。地形や建物による遮蔽、路面の高さは別途 3D 画面で確認します。
 
 ### 同じ視点での比較
 
@@ -200,13 +231,26 @@ python3 scripts/routes_csv.py --output shots/routes.csv
 
 全国地図の輪郭を更新する場合は、GDAL の Python バインディングを用意し、上記の国土数値情報から取得したデータを `python3 scripts/japan.py /path/to/N03-20250101_prefecture.geojson` で変換します。通常のビルドには不要です。
 
-CSV の末尾には各便の「見どころ①」「見どころ②」を昼の晴天で開くリンクが入ります。時刻は `viewpoints` から書き出した値を使い、896か所すべてで機長の案内中に対象を向く区間に収まることを確認します。
+CSV には各便の「見どころ①」「見どころ②」を昼の晴天で開くリンクが入ります。時刻は `viewpoints` から書き出した値を使い、896か所すべてで機長の案内中に対象を向く区間に収まることを確認します。最後の2列からは、同じ街の昼と夜の街角を直接開けます。
 
 ## 静的サイト用のビルド
 
 `npm run build:cloudflare` で `dist/cloudflare` に `index.html`、レスポンスヘッダー用の `_headers` と、分割した画像・スクリプト・音声を出力します。ファイルはディレクトリごと配信します。一覧では3Dエンジンを読まず、街を選ぶとその便の音声と共通部分を取得します。配信後は `?city=all` で全国の一覧、指定なしで横浜港が開きます。ローカルで1ファイルとして使う場合は `npm run build:japan` を実行します。リポジトリ直下の `index.html` はビルド用のひな型です。
 
 ## 動画
+
+### 街角の映像
+
+Chromium、FFmpeg（libx264）、Noto Sans CJK JP を用意します。ブラウザで3Dシーンを毎秒30コマ描画し、地名と出典を入れた 1920×1080 の無音 MP4 を書き出します。出力ファイル名、街、時間帯、天気に続けて、`街角番号/開始秒/ズーム/長さ（秒）` を必要な数だけ指定します。
+
+```sh
+npm run build:cloudflare
+export CHROME_PATH=/usr/bin/chromium SHOT_ASSETS=1
+npm run movie:street -- shots/sumida.mp4 sumida day clear 1/135/31/9 2/95/35/10
+npm run movie:street -- shots/toshima.mp4 13362 day clear 1/70/23/12
+npm run movie:street -- shots/sapporo.mp4 sapporo day rain 2/92/33/11
+npm run movie:street -- shots/osaka.mp4 osaka night clear 1/96/26/18
+```
 
 ### 全国版の試乗映像
 

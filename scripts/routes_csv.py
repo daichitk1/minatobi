@@ -26,7 +26,8 @@ def rows(verification, samples, base):
     yield ['都道府県','自治体','行政区','読み','地域コード','遊覧プラン','案内の種類','見どころ①','見どころ②',
            '所要時間（秒）','遊覧リンク','建物の出典','建物の整備年度','建物の最大LOD','中心経度','中心緯度','周遊半径（m）',
            '巡航高度（m）','建物形式','部分取得HTTP応答または同梱','確認した建物データ',
-           '見どころ①を3Dで開く（昼）','見どころ②を3Dで開く（昼）']
+           '見どころ①を3Dで開く（昼）','見どころ②を3Dで開く（昼）',
+           '街角を開く（昼）','街角を開く（夜）']
     for code,a in sorted(areas.items()):
         v=verified[code]
         src=a.get('source')
@@ -50,6 +51,8 @@ def rows(verification, samples, base):
         if not all(isinstance(t,int) for t in times) or not 40<=times[0]<times[1]<=len(trace['route'])//2-26:
             raise ValueError('視点の更新が必要です。FLIGHT_SAMPLES=1 npm test を実行してください '+code)
         links=[base+'?'+urlencode({'city':key,'view':t,'time':'day','weather':'clear'}) for t in times]
+        links.extend(base+'?'+urlencode({'city':key,'street':1,'time':period,'weather':'clear','zoom':25})
+                     for period in ('day','night'))
         yield [a['pref'],a['city'],a['ward'],reading,'JP-'+code,course,label,*stops,len(trace['route'])//2,
                base+'?'+urlencode({'city':key}),kind,a['year'],a['lod'],a['lon'],a['lat'],a['radius'],a['alt'],
                v['形式'],v['HTTP'],v['サンプルURLまたはエラー'],*links]

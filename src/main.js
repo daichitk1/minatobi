@@ -1,5 +1,5 @@
 import { AdditiveBlending, Color, CubeCamera, HalfFloatType, LinearMipmapLinearFilter, LinearFilter, Matrix4, Mesh, NoToneMapping, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Euler, Scene, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, Data3DTexture, RedFormat, UnsignedByteType, NearestFilter, RepeatWrapping, MathUtils, Raycaster, SRGBColorSpace, DataTexture } from 'three';
-import { BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, Pass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
+import { BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, Pass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { AerialPerspectiveEffect, getECIToECEFRotationMatrix, getMoonDirectionECEF, getSunDirectionECEF, PrecomputedTexturesGenerator, SkyLightProbe, SkyMaterial, StarsGeometry, StarsMaterial, SunDirectionalLight } from '@takram/three-atmosphere';
 import { CloudLayers, CloudsEffect, CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from '@takram/three-clouds';
 import starsBin from 'virtual:stars';
@@ -11,7 +11,15 @@ import { loadFinishes } from './finishes.js';
 import { CityLightPass } from './cityLight.js';
 import { cityPhoto } from './cityPhoto.js';
 import { cityStreets, addStreetLights } from './streets.js';
-import { plantTrees } from './trees.js';
+import { movingVehicles } from './vehicles.js';
+import { narrowRoadsOnly } from './traffic.js';
+import { pavement } from './pavement.js';
+import { streetObjects } from './streetObjects.js';
+import { fitAvenues } from './avenues.js';
+import { CityPass } from './trafficPass.js';
+import { streetViews } from './streetViews.js';
+import { groundSurvey, plantAvenues, plantTrees } from './trees.js';
+import { findLots, fitLots } from './parking.js';
 import { groundMaterial, loadWaterMask } from './ground.js';
 import { Water } from './water.js';
 import { createPad, createWheel } from './extras.js';
@@ -70,12 +78,15 @@ Uni.uClosePhoto = {value:blank};
 Uni.uCloseGrid = {value:[new Vector4(),new Vector4()]};
 Uni.uStreets = {value:blank};
 Uni.uStreetGrid = {value:new Vector4()};
+Uni.uTraffic = {value:0};
 app.detailPending = true;
+app.streetPending = true;
 app.detailStats = {};
 const detail=(name,load)=>load(shared,Q,renderer.capabilities.maxTextureSize)
   .then(result=>{app.detailStats[name]=result;})
   .catch(e=>console.warn('補助データを省略しました。',name,e));
-const details=Promise.all([detail('photo',cityPhoto),detail('streets',cityStreets),detail('finishes',loadFinishes)]);
+const streets=detail('streets',cityStreets);
+const details=Promise.all([detail('photo',cityPhoto),detail('finishes',loadFinishes)]);
 Uni.uFarMask = { value: blank };
 Uni.uFarMaskXf = { value: new Vector4(0,.5,0,.5) };
 for (const k of ['uWind','uCloud','uRain','uDay','uDeep']) Uni[k]={value:0};
@@ -172,9 +183,10 @@ class ReflectionPass extends Pass {
     }
   }
 }
+const cityPass=new CityPass(world,camera),reflectionPass=new ReflectionPass();
 composer.addPass(cityLight);
-composer.addPass(new ReflectionPass());
-composer.addPass(new RenderPass(world, camera));
+composer.addPass(reflectionPass);
+composer.addPass(cityPass);
 composer.addPass(clouds ? new EffectPass(camera, aerial, clouds) : new EffectPass(camera, aerial));
 composer.addPass(new EffectPass(camera, weatherEffect(camera, Uni, !!clouds, compact)));
 const cabPass = new CabinPass(); composer.addPass(cabPass); composer.addPass(new EffectPass(camera, new Clean())); composer.addPass(new EffectPass(camera, bloom, tone, grade)); composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
@@ -183,10 +195,38 @@ composer.addPass(new EffectPass(camera,new Clarity()));
 // ---- 地図データ ----
 const gmat = groundMaterial(shared); let blds = 0; const failed = new Set();
 const waterMask = loadWaterMask();
-Promise.all([details,waterMask])
+// 車と街角は道路・標高だけで開始できる。高解像度の空中写真を待たない。
+const roadReady=Promise.all([streets,waterMask])
   .then(([,mask])=>{
-    app.detailStats.trees=plantTrees(world,shared,mask,Q);
+    if(shared.roads?.roads.length){
+      // 傾斜の大きい離島の細道では標高の補間誤差を見込み、路面と車体を一緒に持ち上げる。
+      Uni.uNarrowOnly.value=Number(narrowRoadsOnly(shared.roads));
+      app.traffic=movingVehicles(world,shared,mask,Q);
+      app.detailStats.traffic=app.traffic.stats;
+      app.streetViews=streetViews(shared.roads,mask,app.traffic.lanes,viewpoints(app.plan)[0][0]);
+      app.detailStats.streetTrees=plantAvenues(world,shared,mask,Q);
+      app.detailStats.pavement=pavement(world,shared,mask,Q);
+      const objects=streetObjects(world,shared);
+      shared.streetObjects=objects;
+      const {lights,...junctions}=fitAvenues(objects,shared.roads,mask,Q.compact);
+      app.detailStats.junctions=junctions;
+      const range=Q.compact?1190:1830;
+      shared.lightSites=shared.lightSites.filter(([x,z,w])=>w<12||Math.max(Math.abs(x),Math.abs(z))>range).concat(lights);
+      buildings.signs.attach(objects,shared.roads,mask);
+      app.detailStats.signs=buildings.signs.stats;
+    }
     app.detailStats.lamps=addStreetLights(world,shared,mask);
+    cityLight.invalidate();
+  })
+  .catch(e=>console.warn('街路の補景を一部省略しました。',e))
+  .finally(()=>{app.streetPending=false;});
+Promise.all([details,waterMask,roadReady])
+  .then(([,mask])=>{
+    const survey=groundSurvey(shared);
+    const lots=shared.streetObjects?findLots(shared.roads,mask,survey.open,Q.compact):[];
+    if(lots.length)fitLots(shared.streetObjects,lots,app.traffic.parked);
+    app.detailStats.parking={lots:lots.length,cars:app.traffic?.parked.length||0};
+    app.detailStats.trees=plantTrees(world,shared,mask,Q,survey,lots)+(app.detailStats.streetTrees||0);
     cityLight.invalidate();
   })
   .catch(e=>console.warn('緑地の補景を省略しました。',e))
@@ -195,12 +235,20 @@ const tiles = createTiles({ waterMask, quality: Q, renderer, buildings, groundMa
 app.detailStats.focus=tiles.focus;
 for (const s of tiles.sets) {
   world.add(s.t.group);
-  if(s.id!=='terrain'){
+  if(s.id==='terrain'){
+    s.t.addEventListener('tile-visibility-change',e=>{
+      cityLight.terrainDirty=true;
+    });
+  } else {
     s.t.addEventListener('tile-visibility-change',e=>{
       cityLight.invalidate();
       buildings.lights.show(e.scene,e.visible);
+      buildings.signs.show(e.scene,e.visible);
     });
-    s.t.addEventListener('dispose-model',e=>buildings.lights.show(e.scene,false));
+    s.t.addEventListener('dispose-model',e=>{
+      buildings.lights.show(e.scene,false);
+      buildings.signs.dispose(e.scene);
+    });
   }
 }
 let mask = null;
@@ -267,7 +315,8 @@ function frame(t, dt) {
   heli.alt=heli.pos.y-SEA_Y;
   Uni.uWind.value=heli.speed/48;
   eye(f, eyeL); let [gy, gp] = gaze(f, plan);
-  if (app.gazeAuto) { look.yaw = gy; look.pitch = gp; }
+  const street=app.streetViews?.[(app.scene?.street||0)-1];
+  if (app.gazeAuto) { look.yaw = street?.yaw??gy; look.pitch = street?.pitch??gp; }
   const inside = ss(f, T.door, T.seated), vib = inside * (.48+.56*heli.airborne) * (1 - ss(f,T.touchdown,T.end)), rt = app.time;
   const yaw = look.yaw + noise(rt * .7, 11) * .006 * inside, pit = look.pitch + noise(rt * .6, 17) * .005 * inside;
   // 主ローター由来の細かい揺れ（毎秒約20回）と、ゆったりした揺れ
@@ -292,7 +341,12 @@ function frame(t, dt) {
   }
   camera.position.copy(eyeL).applyQuaternion(heli.quat).add(heli.pos); camera.quaternion.copy(heli.quat).multiply(gq);
   let fov=55-look.zoom;
-  if(app.state==='title' && regional){
+  if(street){
+    // 街角カメラは遊覧ルートから独立。交差点を中心に低い位置から見渡す。
+    camera.position.set(street.cx,street.y,street.cz);
+    camera.rotation.set(look.pitch,-look.yaw,0,'YXZ');
+    fov+=ss(1-camera.aspect,0,.54)*14;
+  } else if(app.state==='title' && regional){
     const view=titleView(plan,camera.position,camera.aspect);
     camera.rotation.set(view.elevation,-view.azimuth,0,'YXZ');
     fov=view.fov;
@@ -302,7 +356,9 @@ function frame(t, dt) {
     camera.rotation.set(lerp(pitch,-17.5,portrait)*D,(-az+7*portrait)*D,0,'YXZ');
     fov=49;
   }
-  const agl = Math.max(.4, camera.position.y - (regional ? PAD.y : SEA_Y+3)); camera.near = clamp(agl * .09, .5, 22); camera.fov = cabCam.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  const agl = Math.max(.4, camera.position.y - (regional ? PAD.y : SEA_Y+3));
+  camera.near = street?5.2:clamp(agl * .09, .5, 22);
+  camera.fov = cabCam.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   cabCam.position.copy(eyeL); cabCam.quaternion.copy(gq); cabCam.updateProjectionMatrix(); cabCam.updateMatrixWorld();
   Uni.uTime.value = rt; Uni.uCam.value.copy(camera.position); updateSky(app.clockMs ?? clock(f,plan,app.choice.time));
   wheel?.userData.tick(rt); pad.userData.shadow.material.uniforms.uA.value = 1 - ss(heli.abovePad, 1, 10); pad.userData.shadow.rotation.y = -heli.heading;
@@ -391,15 +447,21 @@ app.render = (t,dt=0) => {
   frame(t,dt);
   if(!app.manual && app.state==='fly')syncSound();
   tiles.update(cams(t));
-  if (!atmo) return;
+  if (!atmo || app.prepareOnly) return;
+  Uni.uTraffic.value=app.time+(app.scene?.elapsed||0);
+  app.traffic?.update(camera,Uni.uTraffic.value);
   buildings.lights.update(Uni.uNight.value);
   if(shared.streetLights)shared.streetLights.visible=Uni.uDay.value<.91;
-  cabPass.enabled=app.state!=='title' && !q$.has('nocab');
+  cabPass.enabled=app.state!=='title' && !app.scene?.street && !q$.has('nocab');
   // 架空の発着場は搭乗・離着陸のための舞台。遊覧中の実景に架空の高層棟を残さない。
-  const atPad = !regional || (app.state!=='title' && camera.position.distanceToSquared(pad.position)<560*560);
+  const atPad = !app.scene?.street && (!regional || (app.state!=='title' && camera.position.distanceToSquared(pad.position)<560*560));
   if(atPad!==app.padVisible){ cityLight.invalidate(); app.padVisible=atPad; }
   pad.visible=atPad;
   stars.visible=app.starsOn;
+  cityPass.hold=app.state==='scene'&&app.scene?.idle>=4&&!tiles.progress().act&&
+    !app.detailPending&&cityLight.current===cityLight.generation&&!cityLight.terrainDirty;
+  reflectionPass.enabled=!(cityPass.hold&&cityPass.ready);
+  if(app.state!=='scene')cityPass.release();
   renderer.info.reset(); composer.render(dt || 1/60);
 };
 function script(t) {
@@ -518,6 +580,8 @@ addEventListener('visibilitychange',()=>{
 function updateSceneURL(){
   if(app.manual || !/^https?:$/.test(location.protocol))return;
   const u=new URL(location.href);
+  if(app.scene?.street)u.searchParams.set('street',app.scene.street);
+  else u.searchParams.delete('street');
   if(app.scene){
     for(const [k,v] of Object.entries(app.choice))u.searchParams.set(k,v);
     u.searchParams.set('view',app.t);
@@ -528,42 +592,61 @@ function updateSceneURL(){
   }
   try { history.replaceState(history.state,'',u); } catch { /* 埋め込み時は URL を維持 */ }
 }
-app.showScene=(at,zoom=0)=>{
+app.showScene=(at,zoom,street=0)=>{
   if(app.starting || !['title','scene'].includes(app.state))return;
   const stops=viewpoints(app.plan);
   const t=Number.isFinite(at) && at>=40 && at<=app.plan.T.end-26 ? at : stops[0][0];
   const label=stops.find(([time])=>t===time)?.[1] || app.plan.name;
+  if(!Number.isInteger(street)||street<0)street=0;
+  if(street>6)street=1;
   const enter=app.state!=='scene';
+  const elapsed=app.scene&&t===app.t?app.scene.elapsed:0;
   ui.stopSample();
   app.t=app.time=t;
   app.state='scene';
   app.gazeAuto=true;
-  look.zoom=Number.isFinite(zoom)?clamp(zoom,-12,MAX_ZOOM):0;
-  app.scene={stops,since:performance.now(),idle:0};
+  const defaultZoom=street?23:0;
+  look.zoom=Number.isFinite(zoom)?clamp(zoom,-12,MAX_ZOOM):defaultZoom;
+  app.scene={stops,street,defaultZoom,since:performance.now(),idle:0,elapsed,frameAt:0};
+  cityPass.ready=false;
   if(enter)ui.state();
-  $('sceneName').textContent=label;
-  $('sceneTime').textContent=TIMES[app.choice.time].name+'　飛行 '+t+' 秒';
+  $('sceneName').textContent=street?current.title+'の街角':label;
+  $('sceneTime').textContent=TIMES[app.choice.time].name+(street?'　街角 '+street:'　飛行 '+t+' 秒');
+  $('streetMode').textContent=street?'上空へ':'街角へ';
+  $('streetMode').setAttribute('aria-pressed',String(!!street));
+  $('sceneStops').setAttribute('aria-label',street?'街角の切り替え':'航路上の見どころ');
   $('sceneStatus').textContent='街を読み込み中';
   $('sceneStatus').hidden=false;
   updateSceneURL();
 };
 app.stepScene=dir=>{
   if(!app.scene)return;
+  if(app.scene.street){
+    const n=app.streetViews?.length||1;
+    app.showScene(app.t,undefined,(app.scene.street-1+dir+n)%n+1);
+    return;
+  }
   const times=app.scene.stops.map(([t])=>t);
   if(dir<0)times.reverse();
   app.showScene(times.find(t=>(t-app.t)*dir>0)??times[0]);
 };
-function sceneFrame(dt){
+function sceneFrame(dt,elapsed){
   const s=app.scene, t=app.t;
-  // カメラを止め、タイルの入れ替えと雲の蓄積が落ち着いた後は再描画を休む。
+  if(s.street&&!app.streetPending&&!app.streetViews?.[s.street-1]){
+    app.showScene(t,undefined,app.streetViews?.length?1:0);
+    if(!app.streetViews?.length)app.scene.noStreet=true;
+    return;
+  }
+  // 見回し中は機体と太陽の位置を固定し、交通と雨粒の時計を進める。
+  if(s.live)s.elapsed+=elapsed;
   const view=[W,H,look.yaw,look.pitch,look.zoom,app.gazeAuto,app.detailPending].join('/');
   if(view!==s.view){s.view=view;s.idle=0;}
   const p=tiles.progress();
-  if(s.idle>20 && !p.act)return;
+  if(s.idle>20 && !p.act && (!app.traffic || s.elapsed-s.frameAt<1/30-.002))return;
   const enough=app.captainReady && (regional ? mask : app.maskOk) && tiles.terrain.stats.visible &&
     tiles.sets.filter(x=>x.need).every(x=>x.t.stats.visible);
   const status=$('sceneStatus');
-  if(!s.live && (!enough || p.act>6)){
+  if(!s.live && (!enough || p.act>6 || (s.street&&app.streetPending))){
     frame(t,dt);tiles.update(cams(t));
     const progress=p.loaded/Math.max(1,p.loaded+p.pending);
     status.textContent='街を読み込み中　'+Math.min(99,Math.round(progress*100))+'%';
@@ -573,15 +656,19 @@ function sceneFrame(dt){
     return;
   }
   app.render(t,dt);
+  s.frameAt=s.elapsed;
   if(!s.live){
     s.live=true;
     $('poster').classList.add('live');
-    status.textContent=$('hint').textContent;
+    status.textContent=s.noStreet?'道路を取得できなかったため上空から表示します':s.street?'左右の矢印で別の通りへ　ドラッグで見回す':$('hint').textContent;
     setTimeout(()=>{if(s===app.scene)status.hidden=true;},3400);
   }
   s.idle=tiles.progress().act || app.detailPending ? 0 : s.idle+1;
 }
-if(!app.manual && q$.has('view'))app.showScene(Number(q$.get('view')),Number(q$.get('zoom')));
+if(!app.manual && (q$.has('view')||q$.has('street'))){
+  app.showScene(Number(q$.get('view')),q$.has('zoom')?Number(q$.get('zoom')):undefined,
+    q$.has('street')?(Number(q$.get('street'))||1):0);
+}
 function prepareTitle(dt) {
   app.time+=dt;
   const t=app.preview+Math.sin(app.time*.07)*1.8;
@@ -625,7 +712,7 @@ function loop() {
     if($('load').textContent!=='空と街を準備中')$('load').textContent='空と街を準備中';
     return;
   }
-  if(app.state==='scene'){sceneFrame(dt);return;}
+  if(app.state==='scene'){sceneFrame(dt,elapsed);return;}
   if(app.state==='title'){prepareTitle(dt);return;}
   if(app.state!=='fly')return;
   if(!app.paused)app.t=Math.min(app.plan.T.end,app.t+elapsed);

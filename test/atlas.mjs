@@ -55,6 +55,7 @@ try{
   await page.click('#showMap');
   assert.ok(await page.isVisible('#chart'));
   assert.ok(await page.isVisible('#openScene'));
+  assert.ok(await page.isVisible('#openStreet'));
   assert.match(await page.textContent('#map'),/東京駅/);
   assert.doesNotMatch(await page.textContent('#map'),/赤レンガ/);
   await shot('map');
@@ -112,6 +113,11 @@ try{
           toggle.click();
         } else settings=r('#bookingToggle').height>0||!r('#plans').height;
         const intersects=(a,b)=>a.left<b.right && b.left<a.right && a.bottom>b.top && b.bottom>a.top;
+        const street=r('#showStreet');
+        if(innerWidth>800||innerHeight>=innerWidth||(innerWidth>=650&&innerHeight<=609)){
+          settings||=street.height<30||street.left<0||street.right>innerWidth||
+            ['#showMap','#summary','h1','.booking'].some(selector=>intersects(street,r(selector)));
+        }
         const scene=document.getElementById('sceneTools');
         document.getElementById('sceneName').textContent='東京スカイツリーと隅田川の橋めぐり';
         document.getElementById('sceneTime').textContent='夕暮れ　飛行 124 秒';

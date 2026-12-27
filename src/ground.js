@@ -70,6 +70,7 @@ export function groundMaterial(shared) {
         diffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(0.)),vec3(.96))*.97;
         vec3 plan=streetAt(vWP.xz);
         diffuseColor.rgb=woodland(diffuseColor.rgb,vWP,plan);
+        diffuseColor.rgb=uNarrowOnly>.5?verge(diffuseColor.rgb,vWP,plan):apron(diffuseColor.rgb,vWP,plan);
         float pave=smoothstep(.03,.79,plan.r);
         float wear=dot(diffuseColor.rgb,vec3(.33,.55,.12));
         vec3 asphalt=vec3(.078,.087,.094)*(.74+.63*clamp(wear,0.,1.));
@@ -110,13 +111,56 @@ float coastAt(vec2 p){
 ` : '';
 
 const FRAG = /* glsl */`
-varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY,uNight,uTime; uniform vec3 uCam; uniform samplerCube uSkyCube;
+varying vec3 vWP; uniform sampler2D uMask; uniform vec4 uMaskXf; uniform float uGlow,uSeaY,uNight,uTime,uNarrowOnly; uniform vec3 uCam; uniform samplerCube uSkyCube;
 ${HASH}
 ${HAZE}
 ${COAST}
 ${CITY_STREETS}
 ${CITY_LIGHT}
 ${CITY_PHOTO}
+// 狭い坂道の周囲では、粗い空中写真の上に砕石・草むら・裸地の
+// 凹凸を補う。路面と水面の外に限り、遠方では写真の色に戻す。
+vec3 verge(vec3 a,vec3 p,vec3 plan) {
+  float pixel=length(fwidth(p.xz));
+  float weight=(1.-smoothstep(142.,490.,length(p-uCam)))*(1.-smoothstep(.1,.55,max(plan.r,plan.b)));
+  if(weight<.001)return a;
+  vec2 q=p.xz+vec2(.14,.43)*p.y;
+  float hummock=vnoise(q*.44);
+  float clumps=vnoise(q*1.74);
+  float grit=(vnoise(q*6.55)-.5)*(1.-smoothstep(.13,.36,pixel));
+  float pebble=(h21(floor(q*12.7))-.5)*(1.-smoothstep(.052,.18,pixel));
+  float luma=dot(a,vec3(.28,.6,.12));
+  float green=(a.g-a.r*.64-a.b*.36)/max(.04,luma);
+  float variation=.28*(hummock-.5)+.19*(clumps-.5)+.09*grit;
+  float grass=smoothstep(-.066,.236,green+variation);
+  vec3 soil=mix(vec3(.171,.16,.143),vec3(.06,.088,.042),grass);
+  float relief=.86+.42*(hummock-.5)+.57*(clumps-.5)+.48*grit+.31*pebble;
+  vec3 albedo=mix(a,soil*(.6+.8*smoothstep(.012,.41,luma)),.69);
+  return mix(a,albedo*relief,weight);
+}
+// 地上写真の一画素が大きく見える距離では、道路に近い無彩色の区画に
+// 粗い舗装や目地を補う。道路本体・水面・植栽の色は維持する。
+vec3 apron(vec3 a,vec3 p,vec3 plan) {
+  vec2 footprint=fwidth(p.xz);
+  float weight=1.-smoothstep(235.,685.,length(uCam-p));
+  if(weight<=0.||uStreetGrid.x==0.)return a;
+  vec2 uv=p.xz*uStreetGrid.xy+uStreetGrid.zw;
+  float mx=max(a.r,max(a.g,a.b)),mn=min(a.r,min(a.g,a.b));
+  float chroma=(mx-mn)/max(mx,.013);
+  float nearby=textureLod(uStreets,uv,4.3).r;
+  weight*=smoothstep(.016,.19,nearby)*(1.-smoothstep(.14,.41,chroma));
+  weight*=1.-smoothstep(.03,.31,max(plan.b,plan.r));
+  if(weight<.001)return a;
+  vec2 q=p.xz*vec2(.56,.73);
+  vec2 edge=abs(fract(q+.5)-.5);
+  vec2 seams=1.-smoothstep(vec2(.008),vec2(.024)+footprint*.32,edge);
+  float blocks=1.-smoothstep(.14,.4,max(footprint.x,footprint.y));
+  float grit=vnoise(p.xz*6.94);
+  float coarse=vnoise(p.xz*.38);
+  float light=.926+.26*(grit-.5)+.14*(coarse-.5);
+  light+=blocks*(.067*(h21(floor(q))-.5)-.183*max(seams.x,seams.y));
+  return mix(a,mix(a,vec3(.173,.173,.169),.50)*light,weight);
+}
 // 山林は空中写真で色を保ち、樹冠同士の細かな陰影だけを地表に補う。
 vec3 woodland(vec3 a,vec3 p,vec3 plan) {
   vec3 normal=cross(dFdx(p),dFdy(p));

@@ -63,15 +63,16 @@ export function weatherEffect(camera, uni, volumeClouds, compact=false) {
       if(uRain>.1) {
         vec2 q=vec2(uv.x*290.+uv.y*25.,uv.y*27.+uTime*22.);
         vec2 r=fract(q)-.5;
-        float drip=step(.958,h21(floor(q)))*exp(-80.*r.x*r.x-13.*r.y*r.y);
-        c+=drip*vec3(.22,.25,.29)*uInvE*mix(1.,.31,uDeep);
+        float drip=step(.974,h21(floor(q)))*exp(-99.*r.x*r.x-17.*r.y*r.y);
+        c+=drip*vec3(.148,.175,.21)*uInvE*mix(1.,.37,uDeep);
       }
       outColor=vec4(c,1.);
     }
   `, {
     attributes: EffectAttribute.DEPTH, blendFunction: BlendFunction.SRC,
     uniforms: new Map([
-      ...['uCloud', 'uRain', 'uDay', 'uDeep', 'uInvE', 'uTime', 'uSunW'].map(k => [k, uni[k]]),
+      ...['uCloud', 'uRain', 'uDay', 'uDeep', 'uInvE', 'uSunW'].map(k => [k, uni[k]]),
+      ['uTime',uni.uTraffic],
       ['uInverse', { value: camera.projectionMatrixInverse }], ['uWorld', { value: camera.matrixWorld }],
     ]),
   });

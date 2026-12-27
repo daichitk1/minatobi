@@ -32,8 +32,20 @@ export function measureFootprints(parts, info) {
     for (let i=0;i<count;i+=3) {
       const a = index ? index[i] : i;
       const q = info.get(b ? Math.round(b.getX(a)) : 0);
-      if (q.textured) continue;
       const j=a*3, k=index ? index[i+1]*3 : j+3, l=index ? index[i+2]*3 : j+6;
+      // 低層階の外壁の下辺。写真付きの棟でも通りに面した区間だけ看板を付けられる。
+      if(q.h>4.5&&q.h<115&&q.x*q.x+q.z*q.z<2000**2){
+        const base=q.lo+2.55;
+        const u=wp[j+1]<base,v=wp[k+1]<base,w=wp[l+1]<base;
+        if(u+v+w===2){
+          const s=u?j:k,e=w?l:k,t=!u?j:!v?k:l;
+          if(Math.abs(wp[s+1]-wp[e+1])<.87&&wp[t+1]-wp[s+1]>2.21&&
+            (wp[e]-wp[s])**2+(wp[e+2]-wp[s+2])**2>4.14**2){
+            (q.walls??=[]).push(wp[s],wp[s+2],wp[e],wp[e+2]);
+          }
+        }
+      }
+      if (q.textured) continue;
       const high=q.hi-.32;
       const aj=wp[j+1]>high, ak=wp[k+1]>high, al=wp[l+1]>high;
       if (aj && ak && al) {

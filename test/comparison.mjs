@@ -28,7 +28,7 @@ const ready=async()=>{
     const byId=id=>document.getElementById(id);
     const shots=[...document.images].map(i=>[i.naturalWidth,i.naturalHeight,i.currentSrc.length]);
     return {shots,place:byId('place').textContent,slider:+byId('slider').value,canZoom:!byId('zoom').hidden,
-      city:new URL(byId('boarding').href).searchParams.get('city'),inspect:byId('inspect').href};
+      city:new URL(byId('boarding').href).searchParams.get('city'),inspect:byId('inspect').href,street:byId('street').href};
   });
 };
 try {
@@ -45,6 +45,10 @@ try {
     assert.deepEqual(s.shots[0].slice(0,2),s.shots[1].slice(0,2));
     assert.ok(s.shots.every(a=>a[0]&&a[1]));
     assert.equal(s.city,new URL(page.url()).searchParams.get('city'));
+    const street=new URL(s.street).searchParams;
+    assert.equal(street.get('street'),'1');
+    assert.equal(street.get('city'),s.city);
+    assert.equal(street.get('view'),new URL(s.inspect).searchParams.get('view'));
     assert.equal(new URL(s.inspect).searchParams.get('view'),new URL(page.url()).searchParams.get('at'));
     assert.equal(new URL(s.inspect).searchParams.get('zoom'),'0');
     if(s.canZoom){

@@ -174,7 +174,7 @@ export function interfaceFor(app, quality) {
   }
   function chart(visible) {
     $('chart').hidden=!visible;
-    $('openScene').hidden=app.state!=='title';
+    $('openStreet').hidden=$('openScene').hidden=app.state!=='title';
     $('title').classList.toggle('chart-open',visible);
     for(const id of ['showMap','bMap']) $(id).setAttribute('aria-expanded',String(visible));
     updateMap();
@@ -219,12 +219,14 @@ export function interfaceFor(app, quality) {
   for(const k of Object.keys(actions)) $('b'+k.toUpperCase()).onclick=()=>act(k);
   $('resume').onclick=()=>act('p');
   $('openScene').onclick=()=>app.showScene();
+  $('openStreet').onclick=$('showStreet').onclick=()=>app.showScene(undefined,undefined,1);
+  $('streetMode').onclick=()=>app.showScene(app.t,undefined,app.scene.street?0:1);
   $('closeScene').onclick=()=>app.home();
   $('prevScene').onclick=()=>app.stepScene(-1);
   $('nextScene').onclick=()=>app.stepScene(1);
   $('zoomOut').onclick=()=>zoom(look.zoom-10);
   $('zoomIn').onclick=()=>zoom(look.zoom+10);
-  const resetView=()=>{app.gazeAuto=true;zoom(0);};
+  const resetView=()=>{app.gazeAuto=true;zoom(app.scene?.defaultZoom||0);};
   $('resetScene').onclick=resetView;
   addEventListener('keydown',e=>{
     if(app.state==='scene'){
@@ -268,7 +270,7 @@ export function interfaceFor(app, quality) {
   cv.onpointermove=e=>{
     const last=contacts.get(e.pointerId);
     if(!last||!canLook())return;
-    const k=(55-look.zoom)/innerHeight*Math.PI/180;
+    const k=(app.camera?.fov||55-look.zoom)/innerHeight*Math.PI/180;
     const dx=e.clientX-last[0],dy=e.clientY-last[1];
     let pan=1;
     if(contacts.size===2) {
@@ -284,8 +286,8 @@ export function interfaceFor(app, quality) {
       pan=.5;
     }
     app.gazeAuto=false;
-    look.yaw=Math.max(-2.65,Math.min(2.65,look.yaw-dx*k*pan));
-    look.pitch=Math.max(-1.25,Math.min(1.1,look.pitch+dy*k*pan));
+    look.yaw=app.scene?.street?look.yaw-dx*k*pan:Math.max(-2.65,Math.min(2.65,look.yaw-dx*k*pan));
+    look.pitch=Math.max(app.scene?.street?-1.54:-1.25,Math.min(1.1,look.pitch+dy*k*pan));
     last[0]=e.clientX;last[1]=e.clientY;$('hint').style.opacity=0;
   };
   cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{

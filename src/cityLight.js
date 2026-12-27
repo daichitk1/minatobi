@@ -10,6 +10,8 @@ import { SEA_Y } from './config.js';
 // 屋根の高さと日影は別々の深度バッファ。地表に焼き込んだ昼の影を夜まで残さない。
 const tileLayer = 2;
 export const inCityMap = mesh => mesh.layers.enable(tileLayer);
+const terrainLayer = 3;
+export const inTerrainMap = mesh => mesh.layers.enable(terrainLayer);
 
 function depthTarget(size, shadow) {
   const depthTexture = new DepthTexture(size, size);
@@ -28,6 +30,9 @@ export class CityLightPass extends Pass {
     this.shared = shared;
     this.surface = depthTarget(size, false);
     this.shadow = depthTarget(size, true);
+    // 地形だけの標高。建物・橋・樹冠を含む市街地の深度で車を屋根に載せない。
+    this.terrain = depthTarget(size<2048?1024:Math.min(size,2560),false);
+    this.terrainDirty = true;
     this.depthOnly = new MeshBasicMaterial({ colorWrite:false, side: DoubleSide });
     this.prevSun = new Vector3();
     this.center = new Vector3(0, SEA_Y + (regional ? Math.max(42,current.deck-25) : 68), 0);
@@ -48,6 +53,8 @@ export class CityLightPass extends Pass {
     this.initial = true;
     Object.assign(shared.uniforms, {
       uAtlasDepth: {value:this.surface.depthTexture},
+      uRoadDepth: {value:this.terrain.depthTexture},
+      uNarrowOnly: {value:0},
       uFromSky: {value:new Vector4(1/(2*r),2*r/size,3200,4600)},
       uSunMap: {value:this.shadow.depthTexture},
       uFromSun: {value:new Matrix4()},
@@ -67,7 +74,7 @@ export class CityLightPass extends Pass {
     const dirty = this.generation !== this.current &&
       (this.initial || this.frames-this.lastFrame >= 25 || performance.now() - this.lastChange > 125);
     const shifted = sunlight && this.prevSun.distanceToSquared(sun) > 0.000002;
-    if (!dirty && !shifted && !this.initial) return;
+    if (!dirty && !shifted && !this.initial && !this.terrainDirty) return;
     const oldTarget = renderer.getRenderTarget(), oldMaterial = this.world.overrideMaterial;
     const auto = renderer.autoClear;
     try {
@@ -78,12 +85,18 @@ export class CityLightPass extends Pass {
         renderer.clearDepth();
         renderer.render(this.world,cam);
       };
+      if(this.terrainDirty){
+        this.above.layers.set(terrainLayer);
+        draw(this.terrain,this.above);
+        this.above.layers.set(tileLayer);
+        this.terrainDirty=false;
+      }
       if (dirty) {
         draw(this.surface,this.above);
         this.lastFrame = this.frames;
         this.generation = this.current;
       }
-      if (sunlight || this.initial) {
+      if ((sunlight&&(dirty||shifted)) || this.initial) {
         // 日の出直後の浅い入射角でも、垂直方向の解像度を保つ。
         const cam = this.sun;
         cam.position.copy(this.center).addScaledVector(sun,6200);
@@ -98,17 +111,38 @@ export class CityLightPass extends Pass {
       }
       this.initial = false;
     } finally {
+      this.above.layers.set(tileLayer);
       this.world.overrideMaterial = oldMaterial;
       renderer.setRenderTarget(oldTarget);
       renderer.autoClear = auto;
     }
   }
   dispose() {
+    this.terrain.dispose();
     this.surface.dispose();
     this.shadow.dispose();
     this.depthOnly.dispose();
   }
 }
+
+// WebGL2 の比較なし深度テクスチャは NEAREST。地面に沿って滑らかに移動するため
+// 四隅の標高を補間し、未取得のタイル境界では地理院の標高にフォールバック。
+export const ROAD_SURFACE = /* glsl */`
+uniform highp sampler2D uRoadDepth;
+uniform float uNarrowOnly;
+uniform vec4 uFromSky;
+float roadHeight(vec2 p,float fallback){
+  vec2 size=vec2(textureSize(uRoadDepth,0));
+  vec2 uv=(vec2(.5)+p*vec2(uFromSky.x,-uFromSky.x))*size-.5;
+  ivec2 i=ivec2(floor(uv));
+  vec2 t=fract(uv);
+  vec4 d=vec4(texelFetch(uRoadDepth,i,0).r,texelFetch(uRoadDepth,i+ivec2(1,0),0).r,
+              texelFetch(uRoadDepth,i+ivec2(0,1),0).r,texelFetch(uRoadDepth,i+ivec2(1,1),0).r);
+  vec4 h=mix(uFromSky.z-uFromSky.w*d,vec4(fallback),step(vec4(.9999),d));
+  vec2 rows=mix(h.xz,h.yw,t.x);
+  return mix(rows.x,rows.y,t.y)+.242*uNarrowOnly;
+}
+`;
 
 // 直接光は太陽から、空の散乱光は壁の向きと隣の建物の高さから判定する。
 export const CITY_LIGHT = /* glsl */`

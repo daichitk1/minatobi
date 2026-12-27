@@ -1,5 +1,6 @@
 import { archiveTiles, footprintTiles } from './alternateTiles.js';
 import { FocusPhotos } from './focus.js';
+import { inTerrainMap } from './cityLight.js';
 import { imageSize } from './imageSize.js';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { GLTFExtensionsPlugin, ImageOverlayPlugin, QuantizedMeshPlugin, XYZTilesOverlay, UnloadTilesPlugin } from '3d-tiles-renderer/plugins';
@@ -60,7 +61,17 @@ export function createTiles({ quality, renderer, buildings, groundMat, waterMask
   };
   const ter = new TilesRenderer(TERRAIN_URL);
   ter.registerPlugin(new QuantizedMeshPlugin({ useRecommendedSettings: false, generateNormals: true }));
-  ter.registerPlugin({ name: 'GROUND', priority: -20, processTileModel(scene) { scene.traverse(o => { if (o.isMesh) { const old = o.material; o.material = groundMat.clone(); o.material.onBeforeCompile = groundMat.onBeforeCompile; o.material.customProgramCacheKey = groundMat.customProgramCacheKey; old.dispose?.(); } }); } });
+  ter.registerPlugin({ name: 'GROUND', priority: -20, processTileModel(scene) {
+    scene.traverse(o => {
+      if(!o.isMesh)return;
+      inTerrainMap(o);
+      const old = o.material;
+      o.material = groundMat.clone();
+      o.material.onBeforeCompile = groundMat.onBeforeCompile;
+      o.material.customProgramCacheKey = groundMat.customProgramCacheKey;
+      old.dispose?.();
+    });
+  } });
   ter.registerPlugin(new ImageOverlayPlugin({ renderer, resolution: quality.orthoRes, enableTileSplitting: true, overlays: [
     new Ortho({ url: ORTHO_URL, levels: 19, tileDimension: 256 }),
   ] }));

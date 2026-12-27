@@ -68,8 +68,9 @@ footer a{color:#ffdfa9;text-underline-offset:.3em;font-size:14px}
 <footer><div id="place"></div><button id="zoom" hidden aria-pressed="false">建物を拡大</button>
 <div><button data-at="100">修正前</button> <button data-at="50">左右で比較</button> <button data-at="0">修正後</button></div>
 <a id="inspect" hidden>同じ位置から3Dで見る ↗</a>
+<a id="street" hidden>街角を見る ↗</a>
 <a id="boarding" hidden>この街を飛ぶ ↗</a></footer>
-<small>同じ時刻・視点・画質で撮影した3D画面です。拡大時も機内カメラで撮り直しています。街並みはPLATEAUと国土地理院のデータを加工し、外壁やガラス、屋上設備に架空の意匠を加えています。</small>
+<small>同じ時刻・視点・画質で撮影した3D画面です。拡大時も機内カメラで撮り直しています。街並みはPLATEAUと国土地理院のデータを加工し、外壁や屋上設備、交通、看板、植栽に創作を加えています。</small>
 <script>
 const scenes=${JSON.stringify(scenes).replaceAll('<','\\u003c')};
 const el=id=>document.getElementById(id);
@@ -110,10 +111,11 @@ function show(index){
  el('zoom').textContent=zoomed?'全景に戻す':'建物を拡大';
  el('zoom').setAttribute('aria-pressed',String(zoomed));
  if(/^https?:$/.test(location.protocol)){
-  el('inspect').hidden=el('boarding').hidden=false;
+  el('inspect').hidden=el('boarding').hidden=el('street').hidden=false;
   const route={city:s.city,plan:'city',time:s.period,weather:'clear'};
   el('boarding').href='./?'+new URLSearchParams(route);
   el('inspect').href='./?'+new URLSearchParams({...route,view:s.t,zoom:zoomed?'30':'0'});
+  el('street').href='./?'+new URLSearchParams({...route,street:1,view:s.t,zoom:25});
  }
  document.querySelectorAll('nav button').forEach((x,i)=>x.setAttribute('aria-pressed',String(i===index)));
 }

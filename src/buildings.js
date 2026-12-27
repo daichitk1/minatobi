@@ -5,6 +5,7 @@ import { HASH, HAZE } from './glsl.js';
 import { CITY_LIGHT, inCityMap } from './cityLight.js';
 import { releaseImage } from './focus.js';
 import { CITY_PHOTO } from './cityPhoto.js';
+import { Storefronts } from './storefronts.js';
 
 import {
   OFFICE, HOME, HOTEL, SHOP, HOUSE, LIGHTUP, TOWER, FACTORY,
@@ -49,6 +50,7 @@ function classify(x, z, h, name, seed, use, area) {
 
 export function createBuildingSystem(shared, quality) {
   const lights = new ObstacleLights(shared);
+  const signs = new Storefronts(quality);
   const stats = {recordedUse:0, floors:0, glbRecords:0, pitched:0, joined:0, equipment:0, balconies:0, parapets:0, frontages:0};
   const M = new Matrix4(), v = new Vector3();
 
@@ -58,7 +60,7 @@ export function createBuildingSystem(shared, quality) {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared.uniforms);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aB;\n#if TEXTURED == 0\nattribute vec4 aFoot; varying vec4 vFoot;\n#endif\nvarying vec3 vWP; varying vec3 vWN; varying vec4 vB;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 aB;\n#if TEXTURED == 0\nattribute vec4 aFoot; varying vec4 vFoot;\n#endif\nvarying vec3 vWP; varying vec3 vWN; flat varying vec4 vB;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz; vWN=mat3(modelMatrix)*normal; vB=aB;\n#if TEXTURED == 0\nvFoot=aFoot*(1./32.);\n#endif');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + FRAG)
@@ -155,6 +157,7 @@ export function createBuildingSystem(shared, quality) {
     }
     if(!plainOnly&&!distant) {
       lights.register(scene,info);
+      signs.register(scene,info);
       const roofs=roofDetails(scene,info,()=>patch({},false,true),quality.level===0?2050:2550);
       if(roofs){
         stats.pitched+=roofs.userData.pitched;stats.equipment+=roofs.userData.equipment;
@@ -182,11 +185,11 @@ export function createBuildingSystem(shared, quality) {
     old.dispose();
     inCityMap(mesh);
   }
-  return {process,lights,deckTower,stats};
+  return {process,lights,signs,deckTower,stats};
 }
 
 const FRAG = /* glsl */`
-varying vec3 vWP; varying vec3 vWN; varying vec4 vB;
+varying vec3 vWP; varying vec3 vWN; flat varying vec4 vB;
 uniform float uGlow, uNight; uniform samplerCube uSkyCube; uniform vec3 uCam;
 ${HASH}
 ${HAZE}

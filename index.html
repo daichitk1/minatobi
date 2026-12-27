@@ -23,6 +23,7 @@
       <h1>ヘリ遊覧</h1>
       <p id="summary"></p>
       <button id="showMap" class="map-trigger" aria-controls="chart" aria-expanded="false"><i data-icon="map"></i>航路を見る<i data-icon="chevron"></i></button>
+      <button id="showStreet" class="map-trigger" aria-controls="sceneTools"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 10l2-5h12l2 5 2 2v6H2v-6l2-2h16M5 14h2m10 0h2M5 18v2m14-2v2"/></svg>街角を見る<i data-icon="chevron"></i></button>
     </div>
     <div class="booking">
       <button id="bookingToggle" aria-expanded="false" aria-controls="bookingOptions">
@@ -46,7 +47,7 @@
       </div>
     </div>
   </div>
-  <p class="notice">「港灯」は架空の遊覧会社です。建物の外観には創作を含みます。<span>Wi-Fi環境とヘッドホンを推奨します。</span></p>
+  <p class="notice">「港灯」は架空の遊覧会社です。建物や看板、交通には創作を含みます。<span>Wi-Fi環境とヘッドホンを推奨します。</span></p>
 </section>
 <dialog id="atlas" aria-labelledby="atlasTitle">
   <div class="row"><h2 id="atlasTitle">遊覧する街を選ぶ</h2><button id="mapMode" aria-controls="japanMap" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 6L9 3L15 6L21 3V18L15 21L9 18L3 21Z M9 3V18 M15 6V21"/></svg><span id="modeLabel">地図</span></button><button id="dismiss" data-icon="close" aria-label="街の一覧を閉じる"></button></div>
@@ -79,13 +80,14 @@
   <div id="toast" role="status"></div>
 </div>
 <aside id="chart" hidden aria-label="遊覧の航路">
-  <div class="row"><strong id="chartName"></strong><button id="openScene" aria-controls="sceneTools">3Dで見渡す</button><button id="closeMap" data-icon="close" aria-label="航路を閉じる"></button></div>
+  <div class="row"><strong id="chartName"></strong><button id="openScene" aria-controls="sceneTools">3Dで見渡す</button><button id="openStreet" aria-controls="sceneTools">街角を見る</button><button id="closeMap" data-icon="close" aria-label="航路を閉じる"></button></div>
   <div id="map"></div><div class="map-bottom"><span id="mapDistance"></span><span id="mapHeight"></span><span id="mapSpeed"></span></div>
 </aside>
 <section id="sceneTools" hidden aria-label="街並みの3D表示">
   <div class="flight-top">
     <button id="closeScene" class="tracker"><i data-icon="chevron"></i>遊覧プランへ</button>
     <nav class="tracker" aria-label="視点の調整">
+      <button id="streetMode">街角へ</button>
       <button id="zoomOut" aria-label="縮小">−</button>
       <button id="resetScene" data-icon="center" aria-label="正面に戻す"></button>
       <button id="zoomIn" aria-label="拡大">＋</button>
