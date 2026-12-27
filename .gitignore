@@ -10,3 +10,5 @@ shots/
 .dev.vars.*
 /HANDOFF.md
 .DS_Store
+
+__pycache__/

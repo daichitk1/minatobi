@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, HalfFloatType, Matrix4, Mesh, PerspectiveCamera, Plane, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
+import { COAST } from './ground.js';
 import { SEA_Y } from './config.js';
 import { HASH, HAZE } from './glsl.js';
 
@@ -45,6 +46,8 @@ const VERT = `varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.)
 const FRAG = /* glsl */`
 precision highp float;
 varying vec3 vP; uniform vec3 uCam,uSunW,uSunCol,uAmb; uniform float uTime,uNight; uniform samplerCube uSkyCube;
+uniform sampler2D uMask; uniform vec4 uMaskXf;
+${COAST}
 uniform sampler2D uRefl; uniform mat4 uReflMat; uniform vec2 uUp,uTan;
 ${HASH}
 ${HAZE}
@@ -54,6 +57,7 @@ vec3 gn(vec2 p){ // 勾配ノイズの傾き
   return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+d)*u.x*u.y, du*(vec2(b-a,c-a)+(a-b-c+d)*u.yx));
 }
 void main(){
+  ${COAST ? 'if(coastAt(vP.xz)<.46) discard;' : ''}
   vec3 V=uCam-vP; float dist=length(V); V/=dist;
   float fp=dist*.0011/max(V.y,.05); // 1画素が覆う水面の長さ
   vec2 s=vec2(0.); float rough=.0006; vec2 p=vP.xz; mat2 m=mat2(.8,.6,-.6,.8);

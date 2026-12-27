@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { areasByCode, findCity, harbor } from '../src/destinations.js';
+import { completed, progress, record, totalFlights } from '../src/logbook.js';
+
+const tokyo=findCity('tokyo');
+const memory={value:'invalid',getItem(){return this.value;},setItem(_,s){this.value=s;}};
+globalThis.localStorage=memory;
+assert.equal(totalFlights,areasByCode.size+3);
+assert.equal(progress(),0);
+assert.equal(completed(tokyo),0);
+memory.value=JSON.stringify(['99999','yokohama-park','yokohama-park',null,{}]);
+assert.equal(progress(),1);
+assert.equal(completed(harbor),1);
+assert.equal(record(harbor,'city'),2);
+assert.equal(record(harbor,'bridge'),3);
+assert.equal(record(harbor,'bridge'),3);
+assert.equal(completed(harbor),3);
+assert.equal(record(tokyo,'city'),4);
+assert.equal(completed(tokyo),1);
+assert.deepEqual(JSON.parse(memory.value).sort(),['13101','yokohama-bridge','yokohama-city','yokohama-park']);
+Object.defineProperty(globalThis,'localStorage',{get(){throw Error('denied')}});
+assert.equal(record(findCity('ginza'),'city'),5);
+assert.equal(progress(),5);
+console.log('着陸記録の重複防止、不正な記録、端末への保存が無効な場合を確認');

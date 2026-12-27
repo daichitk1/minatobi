@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Texture } from 'three';
+import { worldToECEF } from '../src/geo.js';
+import { FocusPhotos, screenScore, releaseImage } from '../src/focus.js';
+import { QUALITY } from '../src/config.js';
+
+const camera=new PerspectiveCamera(60,1.5,1,8000);
+camera.updateMatrixWorld();
+const original=globalThis.createImageBitmap;
+let closed=0;
+let hold;
+const image=(width,height)=>({width,height,close(){closed++;}});
+globalThis.createImageBitmap=async(src,opt)=>{
+  if(hold)await hold;
+  if(!src.size)throw Error('broken');
+  return image(opt.resizeWidth,opt.resizeHeight);
+};
+const photos=new FocusPhotos(QUALITY.low);
+photos.maxPixels=2048*2048;
+photos.maxSource=3e6;
+const visible=new Set();
+const finish=()=>new Promise(resolve=>setImmediate(resolve));
+function mock(x,z,size,manager=photos){
+  const base=new Texture(image(778,778));
+  base.flipY=false;
+  base.needsUpdate=true;
+  manager.remember(base.image,{size},[4096,4096]);
+  const mesh=new Mesh(new BoxGeometry(54,160,48),new MeshBasicMaterial({map:base}));
+  mesh.position.set(x,0,z);
+  mesh.updateMatrixWorld();
+  mesh.matrixWorld.premultiply(worldToECEF);
+  const tile={};visible.add(tile);
+  manager.register(mesh,visible,tile);
+  return {tile,base,material:mesh.material};
+}
+function update(){for(let i=0;i<8;i++)photos.update(camera,false);}
+try{
+  const front=mock(0,-300,700000),back=mock(0,300,300000),edge=mock(230,-475,900000);
+  const scores=Array.from(photos.records,rec=>screenScore(rec.surfaces[0].sphere,camera));
+  assert.ok(scores[0]>scores[2] && scores[2]>0 && !scores[1]);
+  assert.equal(photos.records.size,3);
+  releaseImage(front.base);
+  const version=front.base.source.version;
+  update();
+  await finish();
+  assert.equal(front.material.map.image.width,2048);
+  assert.equal(front.base.source.version,version);
+  assert.equal(front.base.image.width,778);
+  assert.equal(edge.material.map,edge.base);
+  assert.equal(photos.stats.pixels,photos.maxPixels);
+  assert.equal(photos.stats.count,1);
+  assert.ok(!front.material.map.flipY);
+  releaseImage(front.material.map);
+  visible.delete(front.tile);
+  update(); await finish();
+  assert.equal(front.material.map,front.base);
+  assert.equal(edge.material.map.image.width,2048);
+  assert.equal(photos.stats.count,1);
+  edge.base.dispose();front.base.dispose();
+  assert.equal(photos.stats.pixels,0);
+  assert.equal(photos.stats.bytes,300000);
+  assert.equal(closed,3);
+  let resolve;
+  hold=new Promise(r=>{resolve=r;});
+  const unloading=mock(0,-300,450000);
+  update();
+  assert.equal(photos.stats.pending,1);
+  unloading.base.dispose();
+  resolve(); await finish();
+  assert.equal(photos.stats.pending,0);
+  assert.equal(closed,4);
+  assert.equal(photos.stats.count,0);
+  assert.equal(unloading.material.map,unloading.base);
+  hold=null;
+  const broken=mock(0,-300,0);
+  update();await finish();
+  assert.equal(photos.stats.failed,1);
+  assert.equal(broken.material.map,broken.base);
+  const huge=mock(0,-90,3.1e6);
+  update();await finish();
+  assert.equal(huge.material.map,huge.base);
+  assert.ok(photos.bytes<=photos.maxSource);
+  const compact=new FocusPhotos({...QUALITY.low,compact:true});
+  mock(0,-300,100,compact);
+  assert.equal(compact.records.size,0);
+  back.base.dispose();
+  console.log('視野内の高精細外観、画質別の容量、解放中の復元と失敗時の縮小版を確認');
+}finally{
+  if(original)globalThis.createImageBitmap=original;
+  else delete globalThis.createImageBitmap;
+}

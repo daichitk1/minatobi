@@ -1,4 +1,4 @@
-import lines from './assets/guide.json' with { type: 'json' };
+import lines from './voiceBank.js';
 
 // 音声、口の動き、字幕、動画の字幕が同じ時刻を参照する。
 const narration = {
@@ -12,8 +12,13 @@ export function guideFor(plan, time, weather) {
   const { T, id } = plan;
   const greeting = time === 'morning' ? 'morning' : time === 'night' ? 'evening' : 'day';
   const condition = weather === 'clear' ? { morning: 'sunrise', day: 'noon', dusk: 'dusk', night: 'night' }[time] : weather;
-  return [[3.74, greeting], [7.32, 'headset'], [12.26, 'lift'], [22.6, id], [38.4, condition],
-    ...narration[id], [T.end - 35, 'home'], [T.end - 16.4, 'land'], [T.touchdown + 1.4, 'thanks']]
+  const sky = plan.region ? ({noon:'bright',night:'lights',rain:'wet',cloudy:'hazy'}[condition] || condition) : condition;
+  const area = plan.region ? [[31, 'city'+plan.areaCode]] : [];
+  const guided = plan.targets?.length === 2 && lines[plan.region] && lines[plan.region+'_return'];
+  const middle = plan.region ? [[51,'left'],[67,guided ? plan.region : 'pattern'],
+    [T.end*.50,'turning'], [T.end*.68,guided ? plan.region+'_return' : 'overlook'], [T.end-48,'late']] : narration[id];
+  return [[3.74, greeting], [7.32, 'headset'], [12.26, 'lift'], [22.6, plan.region ? 'round' : id], ...area, [38.4, sky],
+    ...middle, [T.end - 35, 'home'], [T.end - 16.4, 'land'], [T.touchdown + 1.4, 'thanks']]
     .map(([start, key]) => {
       const l = lines[key];
       return { start, end: start + l.seconds, key, text: l.text,

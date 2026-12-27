@@ -1,0 +1,1780 @@
+{
+  "views": {
+    "01101": {
+      "adjacent": [
+        [
+          "01105",
+          1
+        ]
+      ]
+    },
+    "01102": {
+      "adjacent": [
+        [
+          "01103",
+          0
+        ],
+        [
+          "01107",
+          1
+        ]
+      ]
+    },
+    "01103": {
+      "adjacent": [
+        [
+          "01102",
+          0
+        ],
+        [
+          "01101",
+          1
+        ]
+      ]
+    },
+    "01104": {
+      "adjacent": [
+        [
+          "01105",
+          1
+        ]
+      ]
+    },
+    "01107": {
+      "adjacent": [
+        [
+          "01101",
+          0
+        ]
+      ]
+    },
+    "04101": {
+      "adjacent": [
+        [
+          "04104",
+          1
+        ]
+      ],
+      "bridge": "04100_brid_lod3"
+    },
+    "04102": {
+      "adjacent": [
+        [
+          "04103",
+          1
+        ],
+        [
+          "04101",
+          1
+        ]
+      ]
+    },
+    "04103": {
+      "adjacent": [
+        [
+          "04102",
+          1
+        ]
+      ]
+    },
+    "07212": {
+      "bridge": "07212_brid_lod3"
+    },
+    "08220": {
+      "bridge": "08220_brid_lod3"
+    },
+    "11102": {
+      "adjacent": [
+        [
+          "11103",
+          1
+        ]
+      ]
+    },
+    "11103": {
+      "adjacent": [
+        [
+          "11105",
+          1
+        ]
+      ],
+      "bridge": "11100_brid_lod2"
+    },
+    "11104": {
+      "adjacent": [
+        [
+          "11102",
+          1
+        ]
+      ]
+    },
+    "11105": {
+      "adjacent": [
+        [
+          "11107",
+          0
+        ],
+        [
+          "11103",
+          1
+        ]
+      ],
+      "bridge": "11100_brid_lod2"
+    },
+    "11106": {
+      "adjacent": [
+        [
+          "11105",
+          0
+        ]
+      ]
+    },
+    "11107": {
+      "adjacent": [
+        [
+          "11108",
+          0
+        ],
+        [
+          "11105",
+          0
+        ],
+        [
+          "11106",
+          1
+        ]
+      ],
+      "bridge": "11100_brid_lod2"
+    },
+    "11108": {
+      "adjacent": [
+        [
+          "11107",
+          0
+        ],
+        [
+          "11224",
+          1
+        ]
+      ],
+      "bridge": "11100_brid_lod2"
+    },
+    "11109": {
+      "adjacent": [
+        [
+          "11108",
+          1
+        ],
+        [
+          "11203",
+          1
+        ]
+      ]
+    },
+    "11110": {
+      "adjacent": [
+        [
+          "11104",
+          1
+        ]
+      ]
+    },
+    "11202": {
+      "bridge": "11202_brid_lod2"
+    },
+    "11217": {
+      "adjacent": [
+        [
+          "11233",
+          1
+        ]
+      ]
+    },
+    "11221": {
+      "adjacent": [
+        [
+          "11234",
+          0
+        ]
+      ]
+    },
+    "11223": {
+      "adjacent": [
+        [
+          "11203",
+          0
+        ],
+        [
+          "11108",
+          1
+        ]
+      ]
+    },
+    "11225": {
+      "adjacent": [
+        [
+          "11215",
+          0
+        ]
+      ]
+    },
+    "11227": {
+      "adjacent": [
+        [
+          "11229",
+          1
+        ]
+      ]
+    },
+    "11228": {
+      "adjacent": [
+        [
+          "11227",
+          0
+        ]
+      ]
+    },
+    "11229": {
+      "adjacent": [
+        [
+          "11227",
+          0
+        ],
+        [
+          "13120",
+          1
+        ]
+      ]
+    },
+    "11230": {
+      "adjacent": [
+        [
+          "11227",
+          1
+        ]
+      ]
+    },
+    "11231": {
+      "adjacent": [
+        [
+          "11233",
+          0
+        ],
+        [
+          "11219",
+          1
+        ]
+      ]
+    },
+    "11233": {
+      "adjacent": [
+        [
+          "11217",
+          0
+        ]
+      ]
+    },
+    "11234": {
+      "adjacent": [
+        [
+          "11237",
+          1
+        ]
+      ]
+    },
+    "11237": {
+      "adjacent": [
+        [
+          "11234",
+          1
+        ]
+      ]
+    },
+    "11238": {
+      "adjacent": [
+        [
+          "11246",
+          1
+        ]
+      ]
+    },
+    "11239": {
+      "adjacent": [
+        [
+          "11241",
+          0
+        ]
+      ]
+    },
+    "11243": {
+      "adjacent": [
+        [
+          "11222",
+          0
+        ]
+      ]
+    },
+    "11324": {
+      "adjacent": [
+        [
+          "11208",
+          0
+        ]
+      ]
+    },
+    "11342": {
+      "adjacent": [
+        [
+          "11341",
+          1
+        ]
+      ]
+    },
+    "11385": {
+      "adjacent": [
+        [
+          "11211",
+          1
+        ]
+      ]
+    },
+    "11442": {
+      "adjacent": [
+        [
+          "11464",
+          0
+        ],
+        [
+          "11246",
+          1
+        ]
+      ]
+    },
+    "11464": {
+      "adjacent": [
+        [
+          "11442",
+          0
+        ]
+      ]
+    },
+    "11465": {
+      "adjacent": [
+        [
+          "11222",
+          0
+        ]
+      ]
+    },
+    "12101": {
+      "bridge": "12100_brid_lod2"
+    },
+    "12206": {
+      "bridge": "12206_brid_lod2"
+    },
+    "13101": {
+      "bridge": "13101_brid_lod2"
+    },
+    "13102": {
+      "bridge": "13_brid_lod2"
+    },
+    "13103": {
+      "bridge": "13_brid_lod2"
+    },
+    "13104": {
+      "bridge": "13_brid_lod2"
+    },
+    "13105": {
+      "bridge": "13_brid_lod2"
+    },
+    "13106": {
+      "adjacent": [
+        [
+          "13101",
+          1
+        ]
+      ],
+      "bridge": "13106_brid_lod2"
+    },
+    "13107": {
+      "bridge": "13_brid_lod1"
+    },
+    "13108": {
+      "bridge": "13_brid_lod2"
+    },
+    "13109": {
+      "bridge": "13_brid_lod2"
+    },
+    "13110": {
+      "adjacent": [
+        [
+          "13103",
+          1
+        ]
+      ],
+      "bridge": "13_brid_lod2"
+    },
+    "13113": {
+      "adjacent": [
+        [
+          "13110",
+          1
+        ]
+      ],
+      "bridge": "13_brid_lod2"
+    },
+    "13115": {
+      "adjacent": [
+        [
+          "13114",
+          1
+        ]
+      ],
+      "bridge": "13115_brid_lod2"
+    },
+    "13116": {
+      "adjacent": [
+        [
+          "13104",
+          1
+        ],
+        [
+          "13117",
+          1
+        ]
+      ],
+      "bridge": "13_brid_lod2"
+    },
+    "13117": {
+      "adjacent": [
+        [
+          "13121",
+          1
+        ]
+      ],
+      "bridge": "13117_brid_lod2"
+    },
+    "13118": {
+      "bridge": "13_brid_lod1"
+    },
+    "13119": {
+      "adjacent": [
+        [
+          "13117",
+          1
+        ]
+      ],
+      "bridge": "13_brid_lod2"
+    },
+    "13122": {
+      "adjacent": [
+        [
+          "13123",
+          1
+        ]
+      ]
+    },
+    "13123": {
+      "bridge": "13123_brid_lod2"
+    },
+    "13202": {
+      "adjacent": [
+        [
+          "13207",
+          1
+        ]
+      ]
+    },
+    "13203": {
+      "adjacent": [
+        [
+          "13120",
+          0
+        ],
+        [
+          "13229",
+          0
+        ]
+      ]
+    },
+    "13204": {
+      "adjacent": [
+        [
+          "13208",
+          0
+        ]
+      ]
+    },
+    "13210": {
+      "adjacent": [
+        [
+          "13211",
+          1
+        ],
+        [
+          "13214",
+          1
+        ]
+      ]
+    },
+    "13211": {
+      "adjacent": [
+        [
+          "13213",
+          1
+        ]
+      ]
+    },
+    "13213": {
+      "adjacent": [
+        [
+          "13211",
+          1
+        ],
+        [
+          "13220",
+          1
+        ]
+      ],
+      "bridge": "13_brid_lod3"
+    },
+    "13214": {
+      "adjacent": [
+        [
+          "13211",
+          0
+        ]
+      ]
+    },
+    "13215": {
+      "adjacent": [
+        [
+          "13206",
+          1
+        ],
+        [
+          "13202",
+          1
+        ],
+        [
+          "13212",
+          1
+        ]
+      ]
+    },
+    "13218": {
+      "adjacent": [
+        [
+          "13228",
+          1
+        ],
+        [
+          "13227",
+          1
+        ]
+      ]
+    },
+    "13219": {
+      "adjacent": [
+        [
+          "13112",
+          0
+        ],
+        [
+          "13208",
+          1
+        ]
+      ]
+    },
+    "13221": {
+      "adjacent": [
+        [
+          "11230",
+          0
+        ],
+        [
+          "11208",
+          1
+        ]
+      ]
+    },
+    "13222": {
+      "adjacent": [
+        [
+          "13229",
+          0
+        ],
+        [
+          "11230",
+          0
+        ]
+      ]
+    },
+    "13227": {
+      "adjacent": [
+        [
+          "13205",
+          1
+        ]
+      ]
+    },
+    "13228": {
+      "adjacent": [
+        [
+          "13305",
+          0
+        ]
+      ]
+    },
+    "13229": {
+      "adjacent": [
+        [
+          "13203",
+          1
+        ]
+      ]
+    },
+    "13303": {
+      "adjacent": [
+        [
+          "13223",
+          1
+        ]
+      ]
+    },
+    "13305": {
+      "adjacent": [
+        [
+          "13228",
+          1
+        ]
+      ]
+    },
+    "14101": {
+      "adjacent": [
+        [
+          "14131",
+          0
+        ]
+      ]
+    },
+    "14102": {
+      "adjacent": [
+        [
+          "14109",
+          0
+        ]
+      ],
+      "bridge": "14100_brid_lod2"
+    },
+    "14103": {
+      "adjacent": [
+        [
+          "14104",
+          0
+        ]
+      ],
+      "bridge": "14100_brid_lod2"
+    },
+    "14104": {
+      "adjacent": [
+        [
+          "14105",
+          1
+        ]
+      ],
+      "bridge": "14100_brid_lod2"
+    },
+    "14105": {
+      "adjacent": [
+        [
+          "14107",
+          0
+        ],
+        [
+          "14103",
+          1
+        ]
+      ],
+      "bridge": "14100_brid_lod2"
+    },
+    "14106": {
+      "adjacent": [
+        [
+          "14103",
+          1
+        ],
+        [
+          "14102",
+          1
+        ]
+      ],
+      "bridge": "14100_brid_lod2"
+    },
+    "14107": {
+      "adjacent": [
+        [
+          "14111",
+          1
+        ]
+      ]
+    },
+    "14109": {
+      "adjacent": [
+        [
+          "14101",
+          0
+        ]
+      ]
+    },
+    "14111": {
+      "adjacent": [
+        [
+          "14107",
+          0
+        ],
+        [
+          "14105",
+          1
+        ]
+      ]
+    },
+    "14113": {
+      "adjacent": [
+        [
+          "14112",
+          1
+        ]
+      ]
+    },
+    "14114": {
+      "adjacent": [
+        [
+          "14112",
+          0
+        ]
+      ]
+    },
+    "14115": {
+      "adjacent": [
+        [
+          "14204",
+          0
+        ],
+        [
+          "14111",
+          1
+        ]
+      ]
+    },
+    "14116": {
+      "adjacent": [
+        [
+          "14205",
+          0
+        ]
+      ]
+    },
+    "14117": {
+      "adjacent": [
+        [
+          "14118",
+          0
+        ],
+        [
+          "14113",
+          1
+        ]
+      ]
+    },
+    "14118": {
+      "adjacent": [
+        [
+          "14117",
+          1
+        ]
+      ]
+    },
+    "14131": {
+      "adjacent": [
+        [
+          "14132",
+          0
+        ],
+        [
+          "13111",
+          1
+        ]
+      ]
+    },
+    "14132": {
+      "adjacent": [
+        [
+          "14101",
+          0
+        ],
+        [
+          "14131",
+          1
+        ]
+      ]
+    },
+    "14133": {
+      "adjacent": [
+        [
+          "14134",
+          1
+        ],
+        [
+          "14109",
+          1
+        ]
+      ]
+    },
+    "14135": {
+      "adjacent": [
+        [
+          "13219",
+          1
+        ]
+      ]
+    },
+    "14136": {
+      "adjacent": [
+        [
+          "14134",
+          1
+        ]
+      ]
+    },
+    "14137": {
+      "adjacent": [
+        [
+          "13225",
+          1
+        ]
+      ]
+    },
+    "14151": {
+      "adjacent": [
+        [
+          "13209",
+          0
+        ],
+        [
+          "14152",
+          1
+        ]
+      ]
+    },
+    "15102": {
+      "adjacent": [
+        [
+          "15103",
+          0
+        ]
+      ]
+    },
+    "22101": {
+      "adjacent": [
+        [
+          "22102",
+          1
+        ]
+      ]
+    },
+    "22103": {
+      "bridge": "22100_brid_lod2"
+    },
+    "22137": {
+      "adjacent": [
+        [
+          "22211",
+          1
+        ]
+      ]
+    },
+    "22203": {
+      "bridge": "22203_brid_lod2"
+    },
+    "22206": {
+      "adjacent": [
+        [
+          "22342",
+          1
+        ],
+        [
+          "22341",
+          1
+        ]
+      ]
+    },
+    "22220": {
+      "adjacent": [
+        [
+          "22342",
+          1
+        ]
+      ]
+    },
+    "22306": {
+      "adjacent": [
+        [
+          "22305",
+          1
+        ]
+      ]
+    },
+    "22325": {
+      "adjacent": [
+        [
+          "22225",
+          0
+        ]
+      ]
+    },
+    "22341": {
+      "adjacent": [
+        [
+          "22203",
+          0
+        ],
+        [
+          "22206",
+          1
+        ],
+        [
+          "22342",
+          1
+        ]
+      ]
+    },
+    "22342": {
+      "adjacent": [
+        [
+          "22203",
+          0
+        ],
+        [
+          "22206",
+          1
+        ],
+        [
+          "22341",
+          1
+        ]
+      ]
+    },
+    "22424": {
+      "adjacent": [
+        [
+          "22226",
+          1
+        ]
+      ]
+    },
+    "23101": {
+      "adjacent": [
+        [
+          "23115",
+          1
+        ]
+      ]
+    },
+    "23102": {
+      "adjacent": [
+        [
+          "23101",
+          1
+        ]
+      ]
+    },
+    "23103": {
+      "adjacent": [
+        [
+          "23102",
+          1
+        ],
+        [
+          "23106",
+          1
+        ],
+        [
+          "23104",
+          1
+        ]
+      ]
+    },
+    "23104": {
+      "adjacent": [
+        [
+          "23106",
+          1
+        ],
+        [
+          "23105",
+          1
+        ]
+      ]
+    },
+    "23106": {
+      "adjacent": [
+        [
+          "23104",
+          1
+        ]
+      ]
+    },
+    "23107": {
+      "adjacent": [
+        [
+          "23101",
+          0
+        ],
+        [
+          "23108",
+          1
+        ]
+      ]
+    },
+    "23108": {
+      "adjacent": [
+        [
+          "23107",
+          1
+        ]
+      ]
+    },
+    "23109": {
+      "adjacent": [
+        [
+          "23107",
+          1
+        ]
+      ]
+    },
+    "23110": {
+      "adjacent": [
+        [
+          "23105",
+          1
+        ]
+      ]
+    },
+    "23111": {
+      "adjacent": [
+        [
+          "23109",
+          1
+        ]
+      ]
+    },
+    "23112": {
+      "adjacent": [
+        [
+          "23108",
+          1
+        ]
+      ]
+    },
+    "23114": {
+      "adjacent": [
+        [
+          "23112",
+          1
+        ]
+      ]
+    },
+    "23115": {
+      "adjacent": [
+        [
+          "23113",
+          0
+        ]
+      ]
+    },
+    "26101": {
+      "adjacent": [
+        [
+          "26103",
+          0
+        ]
+      ]
+    },
+    "26102": {
+      "adjacent": [
+        [
+          "26101",
+          1
+        ],
+        [
+          "26103",
+          1
+        ]
+      ]
+    },
+    "26103": {
+      "adjacent": [
+        [
+          "26101",
+          1
+        ]
+      ]
+    },
+    "26104": {
+      "adjacent": [
+        [
+          "26108",
+          1
+        ],
+        [
+          "26102",
+          1
+        ],
+        [
+          "26106",
+          1
+        ]
+      ]
+    },
+    "26105": {
+      "adjacent": [
+        [
+          "26110",
+          1
+        ],
+        [
+          "26107",
+          1
+        ]
+      ],
+      "bridge": "26100_brid_lod3"
+    },
+    "26106": {
+      "adjacent": [
+        [
+          "26104",
+          1
+        ]
+      ]
+    },
+    "26107": {
+      "adjacent": [
+        [
+          "26106",
+          1
+        ],
+        [
+          "26109",
+          1
+        ]
+      ]
+    },
+    "26108": {
+      "adjacent": [
+        [
+          "26104",
+          1
+        ]
+      ]
+    },
+    "27102": {
+      "adjacent": [
+        [
+          "27127",
+          0
+        ],
+        [
+          "27128",
+          1
+        ]
+      ],
+      "bridge": "27100_brid_lod2"
+    },
+    "27103": {
+      "adjacent": [
+        [
+          "27127",
+          0
+        ]
+      ]
+    },
+    "27104": {
+      "adjacent": [
+        [
+          "27106",
+          1
+        ],
+        [
+          "27103",
+          1
+        ]
+      ]
+    },
+    "27106": {
+      "adjacent": [
+        [
+          "27103",
+          0
+        ],
+        [
+          "27127",
+          1
+        ],
+        [
+          "27128",
+          1
+        ],
+        [
+          "27111",
+          1
+        ]
+      ]
+    },
+    "27107": {
+      "adjacent": [
+        [
+          "27106",
+          1
+        ]
+      ]
+    },
+    "27108": {
+      "adjacent": [
+        [
+          "27111",
+          1
+        ],
+        [
+          "27107",
+          1
+        ]
+      ]
+    },
+    "27109": {
+      "adjacent": [
+        [
+          "27116",
+          1
+        ],
+        [
+          "27115",
+          1
+        ],
+        [
+          "27111",
+          1
+        ]
+      ]
+    },
+    "27111": {
+      "adjacent": [
+        [
+          "27106",
+          0
+        ]
+      ]
+    },
+    "27113": {
+      "adjacent": [
+        [
+          "27123",
+          0
+        ]
+      ]
+    },
+    "27114": {
+      "adjacent": [
+        [
+          "27117",
+          0
+        ],
+        [
+          "27102",
+          1
+        ]
+      ]
+    },
+    "27116": {
+      "adjacent": [
+        [
+          "27119",
+          1
+        ],
+        [
+          "27121",
+          1
+        ]
+      ]
+    },
+    "27117": {
+      "adjacent": [
+        [
+          "27102",
+          1
+        ]
+      ]
+    },
+    "27118": {
+      "adjacent": [
+        [
+          "27102",
+          1
+        ],
+        [
+          "27124",
+          1
+        ],
+        [
+          "27117",
+          1
+        ]
+      ]
+    },
+    "27119": {
+      "adjacent": [
+        [
+          "27121",
+          1
+        ],
+        [
+          "27122",
+          1
+        ]
+      ]
+    },
+    "27123": {
+      "adjacent": [
+        [
+          "27113",
+          1
+        ],
+        [
+          "27203",
+          1
+        ]
+      ]
+    },
+    "27124": {
+      "adjacent": [
+        [
+          "27227",
+          1
+        ],
+        [
+          "27118",
+          1
+        ]
+      ]
+    },
+    "27127": {
+      "adjacent": [
+        [
+          "27106",
+          0
+        ]
+      ]
+    },
+    "27128": {
+      "adjacent": [
+        [
+          "27115",
+          1
+        ]
+      ],
+      "bridge": "27100_brid_lod2"
+    },
+    "27143": {
+      "adjacent": [
+        [
+          "27142",
+          0
+        ],
+        [
+          "27146",
+          1
+        ]
+      ]
+    },
+    "27144": {
+      "adjacent": [
+        [
+          "27142",
+          0
+        ]
+      ]
+    },
+    "27146": {
+      "adjacent": [
+        [
+          "27143",
+          1
+        ],
+        [
+          "27142",
+          1
+        ]
+      ]
+    },
+    "27209": {
+      "adjacent": [
+        [
+          "27117",
+          0
+        ],
+        [
+          "27114",
+          1
+        ],
+        [
+          "27223",
+          1
+        ]
+      ]
+    },
+    "27219": {
+      "adjacent": [
+        [
+          "27341",
+          0
+        ]
+      ]
+    },
+    "28201": {
+      "bridge": "28201_brid_lod2"
+    },
+    "29210": {
+      "bridge": "29210_brid_lod1"
+    },
+    "29343": {
+      "adjacent": [
+        [
+          "27221",
+          1
+        ]
+      ]
+    },
+    "31384": {
+      "adjacent": [
+        [
+          "31202",
+          0
+        ]
+      ]
+    },
+    "32201": {
+      "bridge": "32201_brid_lod2"
+    },
+    "33202": {
+      "bridge": "33202_brid_lod2"
+    },
+    "33423": {
+      "adjacent": [
+        [
+          "33202",
+          0
+        ],
+        [
+          "33104",
+          1
+        ]
+      ]
+    },
+    "34101": {
+      "adjacent": [
+        [
+          "34102",
+          1
+        ]
+      ],
+      "bridge": "34100_brid_lod3"
+    },
+    "34102": {
+      "adjacent": [
+        [
+          "34103",
+          0
+        ]
+      ],
+      "bridge": "34100_brid_lod3"
+    },
+    "34106": {
+      "adjacent": [
+        [
+          "34105",
+          1
+        ]
+      ]
+    },
+    "34107": {
+      "adjacent": [
+        [
+          "34304",
+          0
+        ],
+        [
+          "34103",
+          0
+        ]
+      ]
+    },
+    "34108": {
+      "adjacent": [
+        [
+          "34104",
+          1
+        ]
+      ]
+    },
+    "34304": {
+      "adjacent": [
+        [
+          "34107",
+          0
+        ]
+      ]
+    },
+    "37206": {
+      "adjacent": [
+        [
+          "37201",
+          0
+        ]
+      ]
+    },
+    "38203": {
+      "bridge": "38203_brid_lod2"
+    },
+    "40103": {
+      "adjacent": [
+        [
+          "40105",
+          0
+        ]
+      ]
+    },
+    "40105": {
+      "adjacent": [
+        [
+          "40108",
+          1
+        ]
+      ]
+    },
+    "40107": {
+      "adjacent": [
+        [
+          "40106",
+          1
+        ]
+      ]
+    },
+    "40131": {
+      "adjacent": [
+        [
+          "40132",
+          1
+        ]
+      ]
+    },
+    "40134": {
+      "adjacent": [
+        [
+          "40132",
+          1
+        ],
+        [
+          "40133",
+          1
+        ]
+      ]
+    },
+    "40135": {
+      "adjacent": [
+        [
+          "40137",
+          1
+        ]
+      ]
+    },
+    "40136": {
+      "adjacent": [
+        [
+          "40133",
+          0
+        ],
+        [
+          "40137",
+          1
+        ]
+      ]
+    },
+    "40137": {
+      "adjacent": [
+        [
+          "40135",
+          1
+        ],
+        [
+          "40136",
+          1
+        ]
+      ]
+    },
+    "41423": {
+      "adjacent": [
+        [
+          "41425",
+          0
+        ],
+        [
+          "41424",
+          1
+        ]
+      ]
+    },
+    "41425": {
+      "adjacent": [
+        [
+          "41424",
+          1
+        ]
+      ]
+    },
+    "43102": {
+      "adjacent": [
+        [
+          "43443",
+          1
+        ]
+      ]
+    },
+    "43103": {
+      "adjacent": [
+        [
+          "43104",
+          1
+        ]
+      ]
+    },
+    "43206": {
+      "bridge": "43206_brid_lod3"
+    }
+  },
+  "structures": {
+    "04100_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/d0/7ece60-657d-43c5-94b5-f388f1cb2c3b/04100_sendai-shi_city_2024_citygml_1_op_brid_3dtiles_lod3/tileset.json",
+      "level": 1
+    },
+    "07212_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/d5/ec6480-c86f-4c99-8e53-15f9274f52a9/07212_minamisouma-shi_city_2022_citygml_4_op_brid_3dtiles_lod3/tileset.json",
+      "level": 0
+    },
+    "08220_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/5f/f002e3-dc08-48fb-8036-5f3761c1acfc/08220_tsukuba-shi_city_2023_citygml_2_op_brid_3dtiles_lod3/tileset.json",
+      "level": 0
+    },
+    "11100_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/55/babf04-f2a8-4f85-9440-27e56b473f4f/11100_saitama-shi_city_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "11202_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/8a/5c7b30-e33d-49f3-898a-0548b85c5f1f/11202_kumagaya-shi_pref_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "12100_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/be/8987ee-5f42-49b9-a76d-14ad20d70867/12100_chiba-shi_city_2024_citygml_3_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "12206_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/48/5c5f51-3119-4901-999e-a46efc4f519a/12206_kisarazu-shi_city_2024_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "13101_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/11/2c138e-e156-46f1-b3a1-abc47865366e/13101_chiyoda-ku_pref_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "13_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/a5/005932-9b5e-40c3-9659-cc2c59f4c81c/13_tokyo_pref_2023_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 1
+    },
+    "13106_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/ae/6dcdeb-fe04-4853-ba66-02993dacc87c/13106_taito-ku_city_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "13_brid_lod1": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/29/cd8792-43bf-4d96-b290-f9d22f3af09b/13_tokyo_pref_2023_citygml_1_op_brid_3dtiles_lod1/tileset.json",
+      "level": 0
+    },
+    "13115_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/b0/08a60c-a65a-44d8-bf1b-410513157cb9/13115_suginami-ku_pref_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "13117_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/1e/ce2c79-2a2e-45bb-8a2f-066dfcc45e0f/13117_kita-ku_pref_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "13123_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/77/6debd9-9f7e-448f-bb8c-dd3a36d49920/13123_edogawa-ku_pref_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "13_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/0b/f1b581-afe8-4cd4-a0bf-339e54f4121b/13_tokyo_pref_2023_citygml_1_op_brid_3dtiles_lod3/tileset.json",
+      "level": 0
+    },
+    "14100_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/6a/6d2bb2-910d-4e78-be9e-b4ac169610d0/14100_yokohama-shi_city_2024_citygml_2_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "22100_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/7b/4904b1-8c6b-4726-b4d9-1e90ec95b617/22100_shizuoka-shi_city_2023_citygml_3_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "22203_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/ef/ef84dc-c24f-4e73-b12e-95108112004e/22203_numazu-shi_city_2023_citygml_3_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "26100_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/9c/8616a4-ec1c-4970-9456-1c36e2d8ec85/26100_kyoto-shi_city_2025_citygml_1_op_brid_3dtiles_lod3/tileset.json",
+      "level": 0
+    },
+    "27100_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/c1/e2b5e7-f7bd-4961-ab7e-80bc528e7df1/27100_osaka-shi_city_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "28201_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/56/e0c448-a95c-4741-9204-3c86ad0e6bc9/28201_himeji-shi_city_2023_citygml_2_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "29210_brid_lod1": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/22/7e4296-4667-44d6-b912-c228f3f962aa/29210_kashiba-shi_city_2025_citygml_1_op_brid_3dtiles_lod1/tileset.json",
+      "level": 0
+    },
+    "32201_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/dd/8cf072-3327-45d7-9c9f-fe8c4d301c35/32201_matsue-shi_city_2024_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "33202_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/52/e6c6a4-2a86-459c-bf90-0c7dd0b0cc42/33202_kurashiki-shi_city_2024_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "34100_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/a8/08e37d-8c97-4767-a357-cf202b60f371/34100_hiroshima-shi_city_2024_citygml_1_op_brid_3dtiles_lod3/tileset.json",
+      "level": 0
+    },
+    "38203_brid_lod2": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/30/4e4325-7217-4fe5-a907-270b52085af7/38203_uwajima-shi_city_2025_citygml_1_op_brid_3dtiles_lod2/tileset.json",
+      "level": 0
+    },
+    "43206_brid_lod3": {
+      "url": "https://assets.cms.plateau.reearth.io/assets/f3/577ac1-8773-49e7-8656-1162226d135a/43206_tamana-shi_city_2024_citygml_2_op_brid_3dtiles_lod3/tileset.json",
+      "level": 0
+    }
+  },
+  "balanced": {
+    "08220": "https://assets.cms.plateau.reearth.io/assets/44/60c228-5d7c-426d-8cbd-13407ee83578/08220_tsukuba-shi_city_2023_citygml_2_op_bldg_3dtiles_lod2/tileset.json",
+    "13107": "https://assets.cms.plateau.reearth.io/assets/9d/d19b09-1e4d-4315-804b-d62c0124f1e3/13107_sumida-ku_pref_2025_citygml_1_op_bldg_3dtiles_13107_sumida-ku_lod2/tileset.json",
+    "19201": "https://assets.cms.plateau.reearth.io/assets/a7/9a1496-bf6f-4f13-8e1c-43b6c6e88c6f/19201_kofu-shi_city_2023_citygml_2_op_bldg_3dtiles_lod2/tileset.json",
+    "26104": "https://assets.cms.plateau.reearth.io/assets/04/eaac56-936e-49e2-a91b-0db31a6ed192/26100_kyoto-shi_city_2025_citygml_1_op_bldg_3dtiles_26104_nakagyo-ku_lod2/tileset.json"
+  }
+}

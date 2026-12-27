@@ -91,5 +91,7 @@ for (const p of Object.values(PLANS)) {
   }
   console.log(p.name,'距離',total.toFixed(0),'m / 速度の変化',maxAccel.toFixed(2),'m/s² / 最大昇降',maxVertical.toFixed(2),'m/s');
 }
-assert.deepEqual([...allCues].sort(),Object.keys(lines).sort());
+// 横浜の既存案内が抜けていないこと。全地域の和集合は areas.mjs で照合。
+assert.deepEqual([...allCues].sort(),
+  'bay bridge bridgeview city cloudy cross day dusk evening ferris headset home land lift morning night noon park parkview pier rain red skyline sunrise thanks tower turn window'.split(' '));
 console.log('台詞',allCues.size,'種類。全プラン・時間帯・天気の組み合わせを確認');

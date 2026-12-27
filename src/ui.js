@@ -1,3 +1,9 @@
+import { atlas } from './atlas.js';
+import { MAX_ZOOM } from './config.js';
+import { record, totalFlights } from './logbook.js';
+import { chartFor, imagery } from './routeMap.js';
+import { photos, light } from './photos.js';
+import { regional,current } from './destinations.js';
 import { PLANS, WEATHER, TIMES, phase } from './flight.js';
 import { voiceURL } from './guide.js';
 import coast from './assets/coast.png';
@@ -36,25 +42,27 @@ function icon(name) {
 const duration = n => Math.floor(n / 60) + '分' + (n % 60 ? n % 60 + '秒' : '');
 const clock = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2,'0');
 const km = p => (p.length / 1000).toFixed(1) + ' km';
+const escapeXML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 function mapFor(p) {
-  const [left,y,w] = { city:[-900,-1230,3120], park:[-980,-1200,4350], bridge:[-980,-1500,5440] }[p.id];
+  const chart=regional ? chartFor(p) : null;
+  const [left,y,w] = chart?.bounds || { city:[-900,-1230,3120], park:[-980,-1200,4350], bridge:[-980,-1500,5440] }[p.id];
   const h=w*.62;
   const points = p.route.map(v => Math.round(v.x) + ',' + Math.round(v.z)).join(' ');
   const unit=w/410;
   const pad=[130,-800,'発着場',0,-11];
-  const labels = [pad,...{
+  const labels = chart?.labels || [pad,...{
     city:[[-390,120,'ランドマークタワー',4,21],[70,78,'大観覧車',15,-10],[619,383,'赤レンガ倉庫',0,19]],
     park:[[-390,120,'みなとみらい',0,-10],[619,383,'赤レンガ倉庫',-25,20],
       [1116,500,'大さん橋',19,20],[1326,1176,'山下公園',0,18]],
     bridge:[[-390,120,'みなとみらい',0,-10],[1116,500,'大さん橋',0,21],
       [1326,1176,'山下公園',0,21],[3445,141,'ベイブリッジ',-29,21]],
   }[p.id]];
-  $('map').innerHTML = `<svg viewBox="${left} ${y} ${w} ${h}" role="img" aria-label="${p.name}の航路図、上が北">
-    <image href="${coast}" x="-2200" y="-2600" width="7300" height="5200" preserveAspectRatio="none"/>
+  $('map').innerHTML = `<svg viewBox="${left} ${y} ${w} ${h}" role="img" aria-label="${escapeXML(p.name)}の航路図、上が北">
+    ${chart?.background || '<image href="'+coast+'" x="-2200" y="-2600" width="7300" height="5200" preserveAspectRatio="none"/>'}
     <polyline points="${points}" fill="none" stroke="#060d15" stroke-width="${4*unit}"/>
     <polyline points="${points}" fill="none" stroke="#f8be71" stroke-width="${2.2*unit}"/>
     <polyline id="traveled" points="${points}" fill="none" stroke="#fff4d6" stroke-width="${2.4*unit}" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000"/>
-    ${labels.map(([x,z,label,dx,dz]) => `<circle cx="${x}" cy="${z}" r="${unit*(label==='発着場'?5:3)}" stroke="#11202d" stroke-width="${unit}" fill="${label==='発着場'?'#ffc375':'#b1c4d9'}"/><text x="${x+dx*unit}" y="${z+dz*unit}" font-size="${unit*12}" text-anchor="middle" paint-order="stroke" stroke="#102130" stroke-width="${unit*3}" fill="#eaf1f8">${label}</text>`).join('')}
+    ${labels.map(([x,z,label,dx,dz]) => `<circle cx="${x}" cy="${z}" r="${unit*(label==='発着場'?5:3)}" stroke="#11202d" stroke-width="${unit}" fill="${label==='発着場'?'#ffc375':'#b1c4d9'}"/><text x="${x+dx*unit}" y="${z+dz*unit}" font-size="${unit*12}" text-anchor="middle" paint-order="stroke" stroke="#102130" stroke-width="${unit*3}" fill="#eaf1f8">${escapeXML(label)}</text>`).join('')}
     <text x="${w+left-23*unit}" y="${y+27*unit}" fill="#d9e4ed" font-size="${unit*13}" text-anchor="middle">↑ N</text>
     <g id="currentPin"><circle r="${unit*9}" fill="#ffffff48"/><circle r="${unit*5}" fill="#fff" stroke="#152234" stroke-width="${unit*1.5}"/></g>
   </svg>`;
@@ -101,9 +109,24 @@ export function interfaceFor(app, quality) {
   for (const p of Object.values(PLANS)) {
     const b=document.createElement('button');
     b.className='plan'; b.dataset.plan=p.id;
-    b.innerHTML=`<b>${p.name}</b><em>${duration(p.T.end)}</em><small>${p.stops}</small>`;
+    b.innerHTML='<b></b><em></em><small></small>';
+    b.querySelector('b').textContent=p.name;
+    b.querySelector('em').textContent=duration(p.T.end);
+    const sameSights=regional && current.points.map(point=>point[0]).join('と')===p.name;
+    b.querySelector('small').textContent=sameSights ? current.pref+'・'+current.title : p.stops;
     b.onclick=()=>app.select({plan:p.id});
     $('plans').append(b);
+  }
+  atlas(app,stopSample);
+  const booking=$('bookingToggle');
+  function options(open) {
+    booking.setAttribute('aria-expanded',String(open));
+    $('changeOptions').textContent=open?'閉じる':'プラン変更';
+  }
+  booking.onclick=()=>options(booking.getAttribute('aria-expanded')!=='true');
+  function loadPhoto() {
+    if ($('poster').firstChild) return;
+    $('poster').innerHTML='<svg viewBox="-2200 -1400 4400 2800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+imagery(-2200,-1400,4400,2800,15)+'</svg>';
   }
   for (const [id, name, opts] of [['times','time',TIMES],['weather','weather',WEATHER]]) {
     for (const [key,opt] of Object.entries(opts)) {
@@ -113,22 +136,31 @@ export function interfaceFor(app, quality) {
       $(id).append(b);
     }
   }
+  let mappedPlan;
   function update() {
     stopSample();
     const {plan:p, choice:c} = app;
     if (!app.ready) {
-      $('poster').style.backgroundImage='url("'+covers[c.time]+'")';
+      if(regional) {
+        $('poster').dataset.light=c.time;
+        const image=light[current.key]===c.time ? photos[current.key] : null;
+        if (!image) loadPhoto();
+        $('poster').classList.toggle('scenery',!!image);
+        $('poster').style.backgroundImage=image?'url("'+image+'")':'';
+      } else $('poster').style.backgroundImage='url("'+covers[c.time]+'")';
       $('poster').style.filter=c.weather==='rain'?'saturate(.32) brightness(.85)':c.weather==='cloudy'?'saturate(.58)':'';
     }
     for (const attr of ['plan','time','weather']) {
-      document.querySelectorAll('[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===c[attr])));
+      document.querySelectorAll('button[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===c[attr])));
     }
     $('clockLabel').textContent=TIMES[c.time].label+' 発';
+    $('chosenConditions').innerHTML=icon(c.weather==='clear'?c.time:c.weather)+TIMES[c.time].name+'・'+WEATHER[c.weather].name;
+    $('chosenDuration').textContent=duration(p.T.end);
     $('summary').textContent=p.name+'　｜　'+km(p)+'　｜　最高高度 '+p.alt+' m';
     $('flightName').textContent=p.name;
     $('chartName').textContent=p.name;
     $('endText').textContent=p.name+'　'+duration(p.T.end)+'の遊覧を終えました。\n'+TIMES[c.time].name+'・'+WEATHER[c.weather].name+'　／　飛行距離 '+km(p);
-    mapFor(p);
+    if(mappedPlan!==p) { mapFor(p); mappedPlan=p; }
     updateMap();
   }
   function updateMap() {
@@ -142,6 +174,7 @@ export function interfaceFor(app, quality) {
   }
   function chart(visible) {
     $('chart').hidden=!visible;
+    $('openStreet').hidden=$('openScene').hidden=app.state!=='title';
     $('title').classList.toggle('chart-open',visible);
     for(const id of ['showMap','bMap']) $(id).setAttribute('aria-expanded',String(visible));
     updateMap();
@@ -185,8 +218,34 @@ export function interfaceFor(app, quality) {
   const act=k=>{if(app.state!=='fly')return;actions[k]();controls();reveal();};
   for(const k of Object.keys(actions)) $('b'+k.toUpperCase()).onclick=()=>act(k);
   $('resume').onclick=()=>act('p');
+  $('openScene').onclick=()=>app.showScene();
+  $('openStreet').onclick=$('showStreet').onclick=()=>app.showScene(undefined,undefined,1);
+  $('streetMode').onclick=()=>app.showScene(app.t,undefined,app.scene.street?0:1);
+  $('closeScene').onclick=()=>app.home();
+  $('prevScene').onclick=()=>app.stepScene(-1);
+  $('nextScene').onclick=()=>app.stepScene(1);
+  $('zoomOut').onclick=()=>zoom(look.zoom-10);
+  $('zoomIn').onclick=()=>zoom(look.zoom+10);
+  const resetView=()=>{app.gazeAuto=true;zoom(app.scene?.defaultZoom||0);};
+  $('resetScene').onclick=resetView;
   addEventListener('keydown',e=>{
-    if(e.key==='Escape')chart(false);
+    if(app.state==='scene'){
+      if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
+      if(e.key==='Escape')app.home();
+      if(e.key==='ArrowLeft')app.stepScene(-1);
+      if(e.key==='ArrowRight')app.stepScene(1);
+      if(e.key==='+'||e.key==='=')zoom(look.zoom+10);
+      if(e.key==='-')zoom(look.zoom-10);
+      if(e.key==='0')resetView();
+      return;
+    }
+    if(e.key==='Escape'){
+      if(app.state==='title' && $('chart').hidden && !$('atlas').open &&
+        booking.offsetWidth && booking.getAttribute('aria-expanded')==='true'){
+        options(false);
+        booking.focus({preventScroll:true});
+      }else chart(false);
+    }
     if(app.state!=='fly'||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
     if(e.key===' '&&e.target.tagName==='BUTTON')return;
     const k=e.key===' '?'p':e.key.toLowerCase();
@@ -194,34 +253,67 @@ export function interfaceFor(app, quality) {
   });
   addEventListener('pointermove',()=>{if(app.state==='fly')reveal();});
   const cv=$('view'),look=app.look;
-  let last=null;
+  const contacts=new Map();
+  const canLook=()=>app.state==='fly'||app.state==='scene';
+  const zoom=v=>{
+    look.zoom=Math.max(-12,Math.min(MAX_ZOOM,v));
+    if(app.state==='scene'&&app.scene.live)$('sceneStatus').hidden=true;
+  };
+  if(matchMedia('(pointer: coarse)').matches)$('hint').textContent='ドラッグで見回す　2本指で拡大';
   cv.onpointerdown=e=>{
-    if(app.state!=='fly')return;
-    reveal();last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.classList.add('drag');
+    if(!canLook()||contacts.size>=2)return;
+    if(app.state==='fly')reveal();
+    if(app.state==='scene'&&app.scene.live)$('sceneStatus').hidden=true;
+    contacts.set(e.pointerId,[e.clientX,e.clientY]);
+    cv.setPointerCapture(e.pointerId);cv.classList.add('drag');
   };
   cv.onpointermove=e=>{
-    if(!last)return;
-    const k=app.camera.fov/innerHeight*Math.PI/180;
+    const last=contacts.get(e.pointerId);
+    if(!last||!canLook())return;
+    const k=(app.camera?.fov||55-look.zoom)/innerHeight*Math.PI/180;
+    const dx=e.clientX-last[0],dy=e.clientY-last[1];
+    let pan=1;
+    if(contacts.size===2) {
+      const [a,b]=contacts.values();
+      const other=a===last?b:a;
+      const old=Math.hypot(last[0]-other[0],last[1]-other[1]);
+      const distance=Math.hypot(e.clientX-other[0],e.clientY-other[1]);
+      // 2本指の間隔に比例するよう、倍率を画角に変換する。
+      if(Math.min(old,distance)>8) {
+        const scale=Math.tan((55-look.zoom)*Math.PI/360)*old/distance;
+        zoom(55-Math.atan(scale)*360/Math.PI);
+      }
+      pan=.5;
+    }
     app.gazeAuto=false;
-    look.yaw=Math.max(-2.65,Math.min(2.65,look.yaw-(e.clientX-last[0])*k));
-    look.pitch=Math.max(-1.25,Math.min(1.1,look.pitch+(e.clientY-last[1])*k));
-    last=[e.clientX,e.clientY];$('hint').style.opacity=0;
+    look.yaw=app.scene?.street?look.yaw-dx*k*pan:Math.max(-2.65,Math.min(2.65,look.yaw-dx*k*pan));
+    look.pitch=Math.max(app.scene?.street?-1.54:-1.25,Math.min(1.1,look.pitch+dy*k*pan));
+    last[0]=e.clientX;last[1]=e.clientY;$('hint').style.opacity=0;
   };
-  cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>{last=null;cv.classList.remove('drag');};
-  cv.ondblclick=()=>act('c');
+  cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{
+    contacts.delete(e.pointerId);
+    if(!contacts.size)cv.classList.remove('drag');
+  };
+  cv.ondblclick=()=>app.state==='scene'?resetView():act('c');
   cv.addEventListener('wheel',e=>{
-    if(app.state!=='fly')return;
-    e.preventDefault();look.zoom=Math.max(-12,Math.min(30,look.zoom-e.deltaY*.02));
+    if(!canLook())return;
+    e.preventDefault();zoom(look.zoom-e.deltaY*.02);
   },{passive:false});
   function state() {
     const flying=app.state==='fly';
+    if(!flying){contacts.clear();cv.classList.remove('drag');}
+    $('sceneTools').hidden=app.state!=='scene';
     $('title').hidden=app.state!=='title';$('hud').hidden=!flying;$('end').hidden=app.state!=='done';
     $('fade').style.opacity=flying?1:0;$('cups').style.opacity=0;
     $('hint').style.opacity=1;$('toast').classList.remove('visible');
     $('cap').style.opacity=0; $('words').textContent='';
     chart(false); controls();reveal();
-    if (app.state==='done') $('again').focus({preventScroll:true});
-    if (app.state==='title') $('go').focus({preventScroll:true});
+    if (app.state==='done') {
+      if(!app.manual) $('tripCount').textContent='遊覧済み　'+record(current,app.plan.id)+' / '+totalFlights+' 便';
+      $('again').focus({preventScroll:true});
+    }
+    if (app.state==='title') {options(false);$('go').focus({preventScroll:true});}
+    if (app.state==='scene') $('closeScene').focus({preventScroll:true});
   }
   function tick(t, cue) {
     $('remain').textContent='残り '+clock(Math.ceil(app.plan.T.end-t));

@@ -6,7 +6,8 @@ const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
 const built = new URL('../dist/minatobi-heli-yokohama.html', import.meta.url);
 
 export async function launch(width, height, html = built) {
-  const entry = process.env.SHOT_HTTP ? 'http://127.0.0.1:4391/minatobi-heli-yokohama.html' : html.href;
+  const site=process.env.SHOT_ASSETS==='1';
+  const entry = site ? 'http://127.0.0.1:4391/' : process.env.SHOT_HTTP ? 'http://127.0.0.1:4391/minatobi-heli-yokohama.html' : html.href;
   const mesa = process.env.SHOT_LLVMPIPE === '1';
   const browser = await chromium.launch({
     ...(real && proxy ? { proxy: { server: proxy } } : {}),
@@ -26,7 +27,16 @@ export async function launch(width, height, html = built) {
   });
   page.on('pageerror', e => logs.push('PAGEERR ' + String(e.stack || e).slice(0, 1200)));
   // file: が無効な環境では HTML 本体だけを Playwright から渡す。サーバーは不要。
-  if (process.env.SHOT_HTTP) {
+  if (site) {
+    const dir=new URL('../dist/cloudflare/',import.meta.url);
+    const files=fs.readdirSync(dir);
+    await page.route(entry+'**',r=>{
+      const file=new URL(r.request().url()).pathname.slice(1)||'index.html';
+      if (!files.includes(file)) return r.fulfill({status:404,body:''});
+      const mime={html:'text/html; charset=utf-8',js:'text/javascript',webp:'image/webp',png:'image/png'};
+      return r.fulfill({body:fs.readFileSync(new URL(file,dir)),contentType:mime[file.split('.').at(-1)]});
+    });
+  } else if (process.env.SHOT_HTTP) {
     await page.route(entry + '*', r => r.fulfill({ body: fs.readFileSync(html), contentType: 'text/html; charset=utf-8' }));
   }
   if (real) {

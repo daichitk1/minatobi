@@ -6,11 +6,13 @@ import { PLANS, TIMES, WEATHER } from '../src/flight.js';
 import { guideFor } from '../src/guide.js';
 
 const folder = path.resolve(process.argv[2] || 'shots/movie');
-const { width, height, seconds, plan, time: period, weather, scenes } = JSON.parse(fs.readFileSync(path.join(folder, 'render.json')));
+const { width: videoWidth, height: videoHeight, seconds, plan, time: period, weather, scenes, route, japan } = JSON.parse(fs.readFileSync(path.join(folder, 'render.json')));
+// 位置・文字はフル HD 基準。libass が動画の解像度に合わせて拡縮する。
+const width=1920, height=1080;
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const credit = html.match(/<footer id="cred">(.*?)<\/footer>/)[1].replace(/<[^>]*>/g, '');
 const lines = [`[Script Info]
-Title: 港灯　横浜ヘリ遊覧
+Title: 港灯　${japan || route ? "全国" : "横浜"}ヘリ遊覧
 ScriptType: v4.00+
 PlayResX: ${width}
 PlayResY: ${height}
@@ -43,18 +45,31 @@ function box(layer, a, b, x, y, w, h, color, alpha, fade = '') {
 for (const [start, end, fi, fo] of [[0, 1.30, 0, 1300], [seconds - 1.45, seconds + .10, 1400, 0]]) {
   box(0, start, end, 0, 0, width, height, '0A0604', '00', raw`\fad(${fi},${fo})`);
 }
-const opening = raw`\fad(650,600)`;
-event(2, .40, 3.57, 'Title', raw`{\pos(100,733)\blur0.5${opening}}港灯`);
-box(2, .63, 3.57, 109, 824, 54, 2, '80BFFF', '00', opening);
-event(2, .63, 3.57, 'Roman', raw`{\pos(182,825)${opening}}MINATOBI`);
-event(2, .78, 3.57, 'Place', raw`{\pos(106,887)${opening}}横浜ヘリ遊覧　／　${scenes ? '3つの遊覧プラン' : PLANS[plan].name}`);
-const clips = scenes || [{plan, time:period, weather, start:0, from:0, to:seconds}];
+if (!japan) {
+  const opening = raw`\fad(650,600)`;
+  event(2, .40, 3.57, 'Title', raw`{\pos(100,733)\blur0.5${opening}}港灯`);
+  box(2, .63, 3.57, 109, 824, 54, 2, '80BFFF', '00', opening);
+  event(2, .63, 3.57, 'Roman', raw`{\pos(182,825)${opening}}MINATOBI`);
+  event(2, .78, 3.57, 'Place', raw`{\pos(106,887)${opening}}${route ? '全国ヘリ遊覧　／　'+route.name : '横浜ヘリ遊覧　／　'+(scenes ? '3つの遊覧プラン' : PLANS[plan].name)}`);
+}
+const clips = scenes || [{plan, route, time:period, weather, start:0, from:0, to:seconds}];
 const caps = [];
 for(const [i,clip] of clips.entries()){
   const {plan:id,time:when,weather:wx,from,to,start:at}=clip;
-  for(const cue of guideFor(PLANS[id],when,wx)){
+  for(const cue of guideFor(clip.route || PLANS[id],when,wx)){
     if(cue.start<from || cue.end>to) continue;
     caps.push([at+cue.start-from,at+cue.end-from+.08,'機長「'+cue.text+'」']);
+  }
+  if(japan){
+    const a=at+(i===0?.5:.08), b=at+to-from-(i===clips.length-1?1.4:.15);
+    const fade=raw`\fad(320,220)`;
+    const title=clip.label+'　'+TIMES[when].name;
+    const w=188+title.length*31;
+    box(2,a,b,62,56,w,82,'100906','55',fade);
+    box(3,a,b,195,76,2,42,'8BCAFF','22',fade);
+    event(4,a,b,'Title',raw`{\pos(83,96)\fs60\fsp2${fade}}港灯`);
+    event(4,a,b,'Place',raw`{\pos(222,97)${fade}}${title}`);
+    continue;
   }
   if(!scenes || i<2 || (i!==clips.length-1 && clips[i-1].plan===id && clips[i-1].time===when))continue;
   const title=i===clips.length-1 ? '臨港パーク　／　着陸' :
@@ -75,9 +90,9 @@ event(7, 0, seconds, 'Credit', raw`{\pos(960,1060)}${credit}`);
 fs.writeFileSync(path.join(folder, 'movie.ass'), lines.join('\n') + '\n');
 
 // ヘッドセット装着時の周辺減光。サイトの #cups の楕円グラデーションと同じ大きさ。
-const shade = new PNG({ width, height });
-for (let y = 0; y < height; ++y) for (let x = 0; x < width; ++x) {
-  const d = Math.hypot((x / width - .5) / .58, (y / height - .52) / .76);
-  shade.data[(y * width + x) * 4 + 3] = Math.round(235 * Math.max(0, Math.min(1, (d - .52) / .48)));
+const shade = new PNG({ width:videoWidth, height:videoHeight });
+for (let y = 0; y < videoHeight; ++y) for (let x = 0; x < videoWidth; ++x) {
+  const d = Math.hypot((x / videoWidth - .5) / .58, (y / videoHeight - .52) / .76);
+  shade.data[(y * videoWidth + x) * 4 + 3] = Math.round(235 * Math.max(0, Math.min(1, (d - .52) / .48)));
 }
 fs.writeFileSync(path.join(folder, 'headset.png'), PNG.sync.write(shade));
