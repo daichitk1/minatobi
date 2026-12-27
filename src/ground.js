@@ -72,9 +72,9 @@ export function groundMaterial(shared) {
         diffuseColor.rgb=woodland(diffuseColor.rgb,vWP,plan);
         float pave=smoothstep(.03,.79,plan.r);
         float wear=dot(diffuseColor.rgb,vec3(.33,.55,.12));
-        vec3 asphalt=vec3(.105,.112,.119)*(.78+.55*clamp(wear,0.,1.));
-        vec3 marking=vec3(.65,.619,.54)*plan.g;
-        diffuseColor.rgb=mix(diffuseColor.rgb,asphalt+marking,pave*.63);
+        vec3 asphalt=vec3(.078,.087,.094)*(.74+.63*clamp(wear,0.,1.));
+        vec3 marking=vec3(.84,.81,.71)*plan.g;
+        diffuseColor.rgb=mix(diffuseColor.rgb,asphalt+marking,pave*.78);
         float rail=smoothstep(.16,.43,plan.g)*(1.-smoothstep(.13,.6,plan.r));
         vec3 gravel=vec3(.09,.075,.064)*(.65+.69*wear)+vec3(.24,.23,.22)*smoothstep(.47,.97,plan.g);
         diffuseColor.rgb=mix(diffuseColor.rgb,gravel,rail*.88);

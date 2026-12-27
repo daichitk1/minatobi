@@ -6,6 +6,7 @@ import { roofWings } from './wings.js';
 
 export const OFFICE=0, HOME=1, HOTEL=2, SHOP=3, HOUSE=4, LIGHTUP=5, TOWER=6, FACTORY=7;
 export const FIXTURE=-2, BALCONY=-3, PARAPET=-4;
+export const CONDENSER=-5, TRIM=-6, SKYLIGHT=-7;
 
 export function recordedUse(usage, name) {
   if (/ホテル|旅館|宿泊|病院/.test(name || '') || /宿泊/.test(usage)) return HOTEL;
@@ -111,10 +112,111 @@ export function seedFor(q) {
   return hash-Math.floor(hash);
 }
 
+// 室外機の架台、配管ラック、階段室や採光モニター。数値は m、w,d は設置面の半幅。
+// 非矩形の棟は屋根の三角形の内接円に収まる長方形を使う。
+function furnishRoof(q,full,near,box) {
+  const seed=q.seed,flip=seed<.5?1:-1,back=(seed*13.7)%1<.5?1:-1;
+  let w=q.w,d=q.d,u=0,v=0;
+  if(!full){
+    const {x,z,radius}=q.safe;
+    u=(x-q.x)*q.dx+(z-q.z)*q.dz;
+    v=(z-q.z)*q.dx-(x-q.x)*q.dz;
+    w=radius*.77;
+    d=radius*.61;
+  }
+  const put=(x,z,a,b,h,ty=FIXTURE,y=-.24)=>box(u+flip*x,v+back*z,a,b,h,ty,y);
+  const variant=seed*29.71%1;
+  const tall=q.h>36;
+  const plant=q.type===FACTORY;
+  if(!near || w<4.6 || d<3.1){
+    const unit=!tall && variant<.52;
+    const a=Math.min(unit?1.17:4.7,w*.49), b=Math.min(unit?1.29:3.35,d*.49);
+    put(w*.24,-d*variant*.36,a,b,unit?1.3:Math.min(4.35,1.4+.37*d),unit?CONDENSER:FIXTURE);
+    return;
+  }
+  // 倉庫や工場には長手方向に並ぶ採光窓と換気口を設ける。
+  if(plant && w>=12 && d>=7){
+    const n=Math.min(5,Math.max(1,Math.floor(d/10)));
+    const half=Math.min(13.,w*.30), spacing=1.46*d/n;
+    for(let i=0;i<n;i++){
+      const z=-d*.82+(i+.5)*spacing;
+      for(const x of [-w*.46,w*.46]) {
+        put(x,z,half,1.16,.47);
+        put(x,z,half-.14,.98,1.13,SKYLIGHT,.42);
+      }
+    }
+    const count=Math.min(8,Math.floor(w/6));
+    for(let j=0;j<count;j++)put(((j+.5)/count-.5)*1.58*w,.78*d,1.47,1.09,1.76,CONDENSER);
+    return;
+  }
+  const home=q.type===HOME;
+  const core=tall || variant>.31;
+  if(core){
+    const a=Math.min(tall?9:4.35,w*(home ? .22 : .34));
+    const b=Math.min(tall?5.8:3.6,d*(home ? .4 : .44));
+    const x=w*(home ? .58 : .39), z=d*(variant-.5)*.77;
+    const h=(tall?4.1:2.48)+variant*1.37;
+    put(x,z,a,b,h);
+    if(a>2.4 && b>1.9){
+      put(x,z,a+.18,b+.18,h+.23,TRIM,h-.07);
+      if(tall||variant>.66)put(x-.24*a,z+.2*b,a*.51,b*.48,h+1.37,CONDENSER,h+.18);
+    }
+  }
+  const count=Math.min(tall?6:4,Math.max(1,Math.floor(w/2.85)));
+  const first=-w*.8+1.05;
+  const z=d*(core ? .48 : variant-.21);
+  const rows=d>7 && !home && (variant<.65||tall)?2:1;
+  for(let line=0;line<rows;line++) {
+    const offset=z-line*d*.91;
+    const mid=first+1.24*(count-1);
+    if(count>1)put(mid,offset,1.24*count,1.35,.34,TRIM);
+    for(let i=0;i<count;i++)put(first+2.48*i,offset,.9,1.07,1.45+variant*.7,CONDENSER,count>1?.3:-.24);
+    if(count>1 && d>=5)put(mid,offset-1.33,1.25*count,.19,.67,TRIM);
+  }
+  if(!core && w>6.2)put(.45*w,.18*d,Math.min(4.,.31*w),Math.min(2.2,d*.41),1.93,CONDENSER);
+}
+
+// 実際の壁の上辺ごとに庇・縦ルーバー・戸境の仕切りを張り出す。中庭や切り欠きも横断しない。
+function frontDetails(q,box) {
+  const rim=q.rim;
+  const factory=q.type===FACTORY, home=q.type===HOME;
+  const bays=(q.seed*6.874)%1;
+  const fh=factory?6.5:home?3.05:q.type===HOTEL?3.3:q.type===SHOP?4.4:4.02;
+  const floor=q.h/(q.floors||Math.max(1,Math.round(q.h/fh)));
+  let worked=false;
+  for(let j=0;j<rim.length;j+=6){
+    const x=rim[j]-q.x,z=rim[j+2]-q.z;
+    const dx=rim[j+3]-rim[j],dz=rim[j+5]-rim[j+2];
+    const len=Math.hypot(dx,dz);
+    if(len<11.2 || (home && len<16))continue;
+    const a=(dx*q.dx+dz*q.dz)/len, b=(dz*q.dx-dx*q.dz)/len;
+    const u=x*q.dx+z*q.dz,v=z*q.dx-x*q.dz;
+    const beam=(along,half,depth,base,top)=>{
+      box(u+a*along,v+b*along,half,depth,top-q.h,TRIM,base-q.h,a,b);
+      worked=true;
+    };
+    if(!home && (factory||q.type===SHOP||bays>.45)) {
+      const y=Math.min(5.2,floor);
+      beam(len*.5,len*(factory ? .39 : .47),factory?1.6:1.07,y-.42,y);
+    }
+    if(!home && (bays<.36||factory||q.h>40))beam(len*.5,len*.50,.53,q.h-.74,q.h-.28);
+    if(factory || (home && Math.abs(a)>.92 && bays<.74) || (!home && bays>.46)) {
+      const n=Math.min(14,Math.max(2,Math.round(len/(factory?10.8:home?7.4:6.6))));
+      const inset=home ? .71 : .47;
+      const start=home?floor:Math.min(floor,5.2);
+      for(let k=0;k<=n;k++) {
+        const t=inset+(len-2*inset)*k/n;
+        beam(t,home ? .15 : .27,home?1.19:.46,start-.23,q.h+.13);
+      }
+    }
+  }
+  return worked;
+}
+
 // 立体の補景はタイルごとに一つのメッシュ。元の壁、実測の傾斜屋根、写真のある棟は変形しない。
 export function roofDetails(scene, info, material, maxDistance) {
   const positions=[],bounds=[],description=[],indices=[];
-  let pitched=0,joined=0,equipment=0,balconies=0,parapets=0;
+  let pitched=0,joined=0,equipment=0,balconies=0,parapets=0,frontages=0;
   for (const q of info.values()) {
     if(q.textured || !q.edge || q.h<2.7 || q.d<1.5 || q.h>300) continue;
     const distSq=q.x*q.x+q.z*q.z;
@@ -131,6 +233,23 @@ export function roofDetails(scene, info, material, maxDistance) {
       bounds.push(fixed(a),fixed(b),fixed(w),fixed(d));
       description.push(seed,q.lo,q.h,ty);
     };
+    const box=(u,v,w,d,h,ty,bottom,a=1,b=0)=>{
+      const i=positions.length/3;
+      const corner=(x,y,z)=>point(u+a*x-b*z,y,v+b*x+a*z,ty,x,z,w,d);
+      for(const y of [bottom,h]){
+        corner(-w,y,-d);corner(w,y,-d);
+        corner(w,y,d);corner(-w,y,d);
+      }
+      indices.push(i+4,i+6,i+5,i+4,i+7,i+6);
+      if(bottom<-.35)indices.push(i,i+1,i+2,i,i+2,i+3);
+      for(let k=0;k<4;k++) {
+        const start=i+k,end=i+(k+1)%4;
+        indices.push(start,start+4,end,end,start+4,end+4);
+      }
+    };
+    if(q.rim && q.rim.length<=216 && coverage>.60 && coverage<1.05 && distSq<1650*1650 &&
+       q.h>=11.8 && q.d>4. && area>174 && area<52000 && (q.type<=SHOP||q.type===FACTORY) &&
+       frontDetails(q,box))frontages++;
     // 陸屋根に沿った立ち上がりと笠木。屋上の輪郭が確認できる近景のビルだけを対象にする。
     if(q.h>11 && q.rim && q.rim.length>=18 && q.rim.length<=480 && coverage>.55 && coverage<1.05 &&
        q.d>3.35 && area<52000 && q.type!==HOUSE && q.type!==TOWER && q.type!==LIGHTUP &&
@@ -206,39 +325,9 @@ export function roofDetails(scene, info, material, maxDistance) {
       }
       pitched++;
       if(!full)joined++;
-    } else if (q.h>8.5 && q.d>3.35 && q.w>4.8 && area<52000 && (seed<.8||q.h>31) && q.type<=FACTORY && q.type!==TOWER) {
-      // 階段室・空調室外機。屋上中心寄りに収まる小さな体積だけを補う。
-      const box=(u,v,w,d,h)=>{
-        const i=positions.length/3;
-        for(const y of [-.36,h]){
-          point(u-w,y,v-d,FIXTURE,-w,-d,w,d);point(u+w,y,v-d,FIXTURE,w,-d,w,d);
-          point(u+w,y,v+d,FIXTURE,w,d,w,d);point(u-w,y,v+d,FIXTURE,-w,d,w,d);
-        }
-        indices.push(i+4,i+6,i+5,i+4,i+7,i+6);
-        for(let k=0;k<4;k++) {
-          const a=i+k, b=i+(k+1)%4;
-          indices.push(a,a+4,b,b,a+4,b+4);
-        }
-      };
-      const side=seed<.45?1:-1;
-      if(full) {
-        const tall=q.h>37;
-        const sx=Math.min(tall?10:4.8,q.w*.33),sy=Math.min(tall?6.5:3.4,q.d*.34);
-        box(side*q.w*.28,0,sx,sy,(tall?3.6:2.2)+seed*1.8);
-        if(q.d>6 && (seed>.26||tall)) {
-          const units=Math.min(6,Math.floor(q.w/4));
-          for(let i=0;i<units;i++)box(-side*(.22*q.w+i*2.45),q.d*.22,.84,1.13,1.24);
-          if(tall&&q.w>=13)box(-side*q.w*.35,-q.d*.26,Math.min(6.,q.w*.25),2.25,2.6);
-        }
-      } else {
-        const {x,z,radius}=q.safe;
-        const u=(x-q.x)*q.dx+(z-q.z)*q.dz, v=(z-q.z)*q.dx-(x-q.x)*q.dz;
-        const w=Math.min(8.,radius*.56),d=Math.min(4.9,radius*.48);
-        box(u,v,w,d,Math.min(4.35,1.1+.51*radius));
-        if(radius>6 && q.h>24){
-          for(let i=-1;i<=1;i++)box(u+i*2.22,v-.72*radius,.78,.8,1.54);
-        }
-      }
+    } else if (q.h>8.5 && q.d>3.35 && q.w>4.8 && area<52000 &&
+               (seed<.8||q.h>31||area>500) && q.type<=FACTORY && q.type!==TOWER && q.type!==LIGHTUP) {
+      furnishRoof(q,full,distSq<1520*1520 || q.h>40 || area>1100,box);
       equipment++;
     }
   }
@@ -251,7 +340,7 @@ export function roofDetails(scene, info, material, maxDistance) {
   // 同じ稜線を共有し、フラグメント側で面ごとに法線を求める。
   const mesh=new Mesh(geometry,material());
   mesh.name='屋根補景';
-  mesh.userData={pitched,joined,equipment,balconies,parapets};
+  mesh.userData={pitched,joined,equipment,balconies,parapets,frontages};
   mesh.matrixAutoUpdate=false;
   mesh.matrix.copy(scene.matrixWorld).invert().multiply(worldToECEF);
   scene.add(mesh);

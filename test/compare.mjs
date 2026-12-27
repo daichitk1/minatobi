@@ -69,7 +69,7 @@ footer a{color:#ffdfa9;text-underline-offset:.3em;font-size:14px}
 <div><button data-at="100">修正前</button> <button data-at="50">左右で比較</button> <button data-at="0">修正後</button></div>
 <a id="inspect" hidden>同じ位置から3Dで見る ↗</a>
 <a id="boarding" hidden>この街を飛ぶ ↗</a></footer>
-<small>同じ時刻・視点・画質でアプリを描画した画像です。拡大時も機内カメラで撮り直しています。PLATEAUと国土地理院のデータを加工し、外観の情報がない建物には窓や屋根などを推定して補っています。</small>
+<small>同じ時刻・視点・画質で撮影した3D画面です。拡大時も機内カメラで撮り直しています。街並みはPLATEAUと国土地理院のデータを加工し、外壁やガラス、屋上設備に架空の意匠を加えています。</small>
 <script>
 const scenes=${JSON.stringify(scenes).replaceAll('<','\\u003c')};
 const el=id=>document.getElementById(id);

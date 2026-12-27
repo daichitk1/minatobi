@@ -6,6 +6,8 @@ import scenery from './scenery.json' with {type:'json'};
 export const ORIGIN = { lon:current.lon, lat:current.lat };
 export const SEA_Y = current.sea;
 export const EARTH_R = 6371000;
+// 通常の縦画角55度から、窓や屋上を観察する望遠15度まで。
+export const MAX_ZOOM = 40;
 const angle = current.angle * Math.PI / 180;
 export const PAD = regional ? {
   lon:ORIGIN.lon + current.radius * Math.cos(angle) / (111320 * Math.cos(ORIGIN.lat * Math.PI / 180) * 1.0016),

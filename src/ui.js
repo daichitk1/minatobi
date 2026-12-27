@@ -1,4 +1,5 @@
 import { atlas } from './atlas.js';
+import { MAX_ZOOM } from './config.js';
 import { record, totalFlights } from './logbook.js';
 import { chartFor, imagery } from './routeMap.js';
 import { photos, light } from './photos.js';
@@ -253,7 +254,7 @@ export function interfaceFor(app, quality) {
   const contacts=new Map();
   const canLook=()=>app.state==='fly'||app.state==='scene';
   const zoom=v=>{
-    look.zoom=Math.max(-12,Math.min(30,v));
+    look.zoom=Math.max(-12,Math.min(MAX_ZOOM,v));
     if(app.state==='scene'&&app.scene.live)$('sceneStatus').hidden=true;
   };
   if(matchMedia('(pointer: coarse)').matches)$('hint').textContent='ドラッグで見回す　2本指で拡大';

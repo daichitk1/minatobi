@@ -22,10 +22,16 @@ const waitForView=async()=>{
 try {
   await page.goto(entry+'?city='+key+'&q=low&pr=.75&time=day&weather=clear&view=124&zoom=30');
   const opening=await waitForView();
+  await page.waitForFunction(()=>!window.__heli.detailPending);
+  const finishes=await page.evaluate(()=>window.__heli.detailStats.finishes);
+  assert.deepEqual(finishes,{walls:1254,roofs:1254,sides:1254});
   assert.equal(opening.time,124);
   assert.equal(opening.zoom,30);
   await page.waitForSelector('#sceneStatus',{state:'hidden'});
   await shot('direct');
+  await page.click('#zoomIn');
+  assert.equal(await page.evaluate(()=>window.__heli.look.zoom),40);
+  await page.click('#zoomOut');
   await page.click('#zoomOut');
   assert.equal(await page.evaluate(()=>window.__heli.look.zoom),20);
   await page.mouse.move(470,370);

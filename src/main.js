@@ -4,9 +4,10 @@ import { AerialPerspectiveEffect, getECIToECEFRotationMatrix, getMoonDirectionEC
 import { CloudLayers, CloudsEffect, CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from '@takram/three-clouds';
 import starsBin from 'virtual:stars';
 import { current, regional } from './destinations.js';
-import { ORIGIN, PAD, QUALITY, SEA_Y } from './config.js';
+import { ORIGIN, PAD, QUALITY, SEA_Y, MAX_ZOOM } from './config.js';
 import { ecefToWorld, worldToECEF, toLocal, drop } from './geo.js';
 import { createBuildingSystem } from './buildings.js';
+import { loadFinishes } from './finishes.js';
 import { CityLightPass } from './cityLight.js';
 import { cityPhoto } from './cityPhoto.js';
 import { cityStreets, addStreetLights } from './streets.js';
@@ -74,7 +75,7 @@ app.detailStats = {};
 const detail=(name,load)=>load(shared,Q,renderer.capabilities.maxTextureSize)
   .then(result=>{app.detailStats[name]=result;})
   .catch(e=>console.warn('補助データを省略しました。',name,e));
-const details=Promise.all([detail('photo',cityPhoto),detail('streets',cityStreets)]);
+const details=Promise.all([detail('photo',cityPhoto),detail('streets',cityStreets),detail('finishes',loadFinishes)]);
 Uni.uFarMask = { value: blank };
 Uni.uFarMaskXf = { value: new Vector4(0,.5,0,.5) };
 for (const k of ['uWind','uCloud','uRain','uDay','uDeep']) Uni[k]={value:0};
@@ -537,7 +538,7 @@ app.showScene=(at,zoom=0)=>{
   app.t=app.time=t;
   app.state='scene';
   app.gazeAuto=true;
-  look.zoom=Number.isFinite(zoom)?clamp(zoom,-12,30):0;
+  look.zoom=Number.isFinite(zoom)?clamp(zoom,-12,MAX_ZOOM):0;
   app.scene={stops,since:performance.now(),idle:0};
   if(enter)ui.state();
   $('sceneName').textContent=label;

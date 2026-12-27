@@ -8,6 +8,7 @@ import { launch, real } from './browser.mjs';
 const destination=process.env.SHOT_CITY;
 if(destination)globalThis.location={search:'?city='+encodeURIComponent(destination)};
 const { current, regional }=await import('../src/destinations.js');
+const { MAX_ZOOM }=await import('../src/config.js');
 if(destination && !regional && destination!=='yokohama')throw new Error('不明な地域です '+destination);
 const { PLANS, TIMES, WEATHER }=await import('../src/flight.js');
 const { keyframes }=await import('./movie-steps.mjs');
@@ -24,7 +25,7 @@ const fullHD=!compact || process.env.MOVIE_FULL_HD==='1';
 const fps = compact?24:30, seconds = p.T.end, width = fullHD?1920:1280, height = fullHD?1080:720;
 const quality=fullHD?'medium':'low';
 const zoom=Number(process.env.MOVIE_ZOOM||0);
-if(!Number.isFinite(zoom)||zoom< -12||zoom>30)throw Error('動画のズームは -12 から 30 で指定してください');
+if(!Number.isFinite(zoom)||zoom< -12||zoom>MAX_ZOOM)throw Error('動画のズームは -12 から '+MAX_ZOOM+' で指定してください');
 const info=regional ? {city:current.key,route:{id:p.id,name:p.name,region:p.region,areaCode:p.areaCode,T:p.T,targets:p.targets}} : {};
 const filename = i => path.join(frames, String(i).padStart(5, '0') + '.png');
 // ダイジェストは必要な区間だけを収録する。フレーム番号は元の飛行時刻のまま保持。

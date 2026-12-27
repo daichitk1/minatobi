@@ -9,6 +9,7 @@ import { roofWings } from '../src/wings.js';
 import { createBuildingSystem } from '../src/buildings.js';
 import {
   recordedUse, seedFor, OFFICE, HOUSE, HOME, HOTEL, FACTORY, SHOP, BALCONY, PARAPET,
+  CONDENSER, TRIM, SKYLIGHT, FIXTURE, roofDetails,
 } from '../src/architecture.js';
 import { photoGrid, photoTasks } from '../src/cityPhoto.js';
 import { roadWidth, railWidth, roadside } from '../src/streets.js';
@@ -191,6 +192,35 @@ for(let i=0;i<coping.position.count;i++){
 }
 assert.equal(rimCount,4*8);
 assert.equal(office.box.geometry.attributes.aB.getW(0),OFFICE+38/512);
+// 屋根の設備が敷地の外へ出ないこと。庇は外壁に沿い、上階の途中からは生えない。
+const shed=testBuilding({height:20,usage:'工場',width:112,depth:58,floors:3});
+assert.equal(shed.roof.userData.frontages,1);
+const attrs=shed.roof.geometry.attributes, types=new Set();
+const back=shed.box.matrixWorld.clone().invert().multiply(shed.roof.matrixWorld);
+for(let i=0;i<attrs.position.count;i++){
+  const ty=attrs.aB.getW(i);
+  types.add(ty);
+  const p=new Vector3().fromBufferAttribute(attrs.position,i).applyMatrix4(back);
+  if(ty===TRIM){
+    assert.ok(Math.abs(p.x)<57.61 && Math.abs(p.z)<30.61 && p.y>-6 && p.y<10.2);
+    assert.ok(Math.min(Math.abs(Math.abs(p.x)-56),Math.abs(Math.abs(p.z)-29))<1.61);
+  }else if(ty!==PARAPET){
+    assert.ok(Math.abs(p.x)<56 && Math.abs(p.z)<29 && p.y>9.6 && p.y<12);
+  }
+}
+for(const tag of [CONDENSER,TRIM,SKYLIGHT,FIXTURE])assert.ok(types.has(tag));
+// L字形などの非矩形屋根では、余白の小さな場所も含めて内接円内に収める。
+for(const radius of [1.5,5.22,10,31])for(const type of [OFFICE,FACTORY,HOME]){
+  const q={x:40,z:52,dx:.6,dz:.8,w:70,d:43,edge:139,hi:48,lo:8,h:40,
+    type,seed:.76,topArea:4500,safe:{radius,x:29,z:49}};
+  const mesh=roofDetails(new Group(),new Map([[0,q]]),()=>new MeshBasicMaterial(),1500);
+  assert.equal(mesh.userData.equipment,1);
+  const points=mesh.geometry.attributes.position;
+  for(let i=0;i<points.count;i++){
+    const d=Math.hypot(points.getX(i)-q.safe.x,points.getZ(i)-q.safe.z);
+    assert.ok(d<radius && points.getY(i)>47.65);
+  }
+}
 const lights=buildings.lights;
 lights.show(office.scene,true);
 lights.update(0);

@@ -49,7 +49,7 @@ function classify(x, z, h, name, seed, use, area) {
 
 export function createBuildingSystem(shared, quality) {
   const lights = new ObstacleLights(shared);
-  const stats = {recordedUse:0, floors:0, glbRecords:0, pitched:0, joined:0, equipment:0, balconies:0, parapets:0};
+  const stats = {recordedUse:0, floors:0, glbRecords:0, pitched:0, joined:0, equipment:0, balconies:0, parapets:0, frontages:0};
   const M = new Matrix4(), v = new Vector3();
 
   function patch(material, textured, detail=false) {
@@ -161,6 +161,7 @@ export function createBuildingSystem(shared, quality) {
         stats.joined+=roofs.userData.joined;
         stats.balconies+=roofs.userData.balconies;
         stats.parapets+=roofs.userData.parapets;
+        stats.frontages+=roofs.userData.frontages;
         roofs.layers.enable(1);inCityMap(roofs);
       }
     }
@@ -264,23 +265,33 @@ vec3 cityWindows(inout vec3 alb,float openness,vec3 N){
     else if(ty==-4.)alb=mix(vec3(.51,.51,.49),vec3(.21,.20,.185),smoothstep(.025,.10,vFoot.x));
     else if(ty==-3.)alb=balconyFinish();
     else if(ty==-1.)alb=vec3(.32,.31,.30);
-    else if(ty==-2.)alb=equipmentFinish(N);
+    else if(ty<=-2.)alb=equipmentFinish(N,ty);
     else {
       if (wall<.5) alb=roofFinish(ty);
       else {
         float side=facadeAxis(u,ww);
-        refl=facade(alb,N,V,ty,side,vec2(u/ww,y/fh),mg,openness);
-        dark=.86;
+        refl=facade(alb,N,V,ty,side,vec2(u/ww,y/fh),mg,openness,dark);
       }
     }
   #else
-    // 写真に窓の模様を重ねず、暗いガラスを中心に周囲を映す。
+    // 写真を残し、光を反射する高層部にだけカーテンウォールの細部を補う。
     if (wall>0. && ty>=0. && ty!=6.) {
-      // 航空写真に写った日陰を、現在の太陽でもう一度暗くしすぎない。
-      alb*=1.+wall*uDay*(.045+.46*dark);
-      refl=glassReflection(N,V,openness)*mix(.025,.475,dark)*wall*smoothstep(7.,35.,H);
+      float high=smoothstep(38.,92.,H)*smoothstep(.09,.23,y/H);
+      float glaze=0.;
+      if(uFacadesReady && high>0. && ty!=5. && ty!=7. && ty!=1. && ty!=4.) {
+        float k=fract(vB.x*12.47);
+        int layer=k<.45?3:k>.67?5:4;
+        vec3 sampleWall=wallSample(layer,vec2(u/1.66,y/fh),vB.x);
+        glaze=high*wall*mix(.55,1.,dark)*(1.-smoothstep(1400.,2900.,length(vWP-uCam)));
+        vec3 glassTint=mix(vec3(.55,.85,.84),vec3(.77,.84,1.04),fract(vB.x*27.81));
+        alb=mix(alb,sampleWall*glassTint,.79*glaze);
+      }
+      alb*=1.+wall*uDay*(.03+.28*dark);
+      refl=glassReflection(N,V,openness)*(mix(.025,.34,dark)+glaze*1.08)*wall*smoothstep(7.,35.,H);
     }
   #endif
+  // 壁や屋根の微小な三角形で無効な色が出ても、大気散乱で周囲へ広げない。
+  if(any(isnan(alb))||any(isinf(alb)))alb=vec3(.20,.21,.22);
   lum=dot(alb,vec3(.3,.59,.11));
   if(ty>-.5){
     float base=smoothstep(0.,min(H*.45,20.),max(0.,y));

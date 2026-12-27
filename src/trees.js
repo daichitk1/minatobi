@@ -85,8 +85,8 @@ function crownGeometry() {
   const count=6;
   const ring=(radius,y,shift)=>Array.from({length:count},(_,i)=>{
     const theta=Math.PI*2*(i+shift)/count;
-    const r=radius*(1+.105*Math.sin(i*17.5+y*44));
-    return [Math.cos(theta)*r,y+radius*.042*Math.sin(i*74.7),Math.sin(theta)*r];
+    const r=radius*(1+.166*Math.sin(i*17.5+y*44));
+    return [Math.cos(theta)*r,y+radius*.082*Math.sin(i*74.7),Math.sin(theta)*r];
   });
   const vertex=(v,trunk)=>{
     pos.push(...v);
@@ -128,8 +128,13 @@ function foliage(shared) {
         ${HAZE}
         ${CITY_LIGHT}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
-        float leaves=vnoise(vWP.xz*1.27+vWP.y*vec2(.47,.73));
-        diffuseColor.rgb*=.62+.83*leaves;`)
+        vec2 uvLeaf=vWP.xz+vWP.y*vec2(.47,.73);
+        float cluster=vnoise(uvLeaf*1.05);
+        float leaves=vnoise(uvLeaf*2.9);
+        float edge=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
+        float nearTree=1.-smoothstep(580.,1550.,length(vWP-uCam));
+        if(.59*cluster+.41*leaves < nearTree*(.195+.39*edge*edge))discard;
+        diffuseColor.rgb*=.36+.88*cluster+.56*leaves;`)
       .replace('#include <aomap_fragment>',`#include <aomap_fragment>
         reflectedLight.directDiffuse*=.13+.87*citySun(vWP,vec3(0.,1.,0.));`)
       .replace('#include <opaque_fragment>',`
@@ -161,7 +166,7 @@ export function plantTrees(world,shared,mask,quality){
       matrix.set(c*w,0,-s*w*.83,x, 0,h,0,y-.52, s*w,0,c*w*.83,z, 0,0,0,1);
       mesh.setMatrixAt(i,matrix);
       const l=.7+.85*((seed*14.92)%1);
-      tint.setRGB(.049+.057*seed,.088+.045*seed,.034+.031*((seed*3.26)%1)).multiplyScalar(l);
+      tint.setRGB(.036+.054*seed,.101+.066*seed,.034+.042*((seed*3.26)%1)).multiplyScalar(l);
       mesh.setColorAt(i,tint);
     }
     inCityMap(mesh);

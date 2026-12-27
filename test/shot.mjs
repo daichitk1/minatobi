@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { areasByCode } from '../src/destinations.js';
+import { MAX_ZOOM } from '../src/config.js';
 import { launch, real } from './browser.mjs';
 const [, , times = '94', q = 'low', extra = '', size = '1280x720'] = process.argv; const [w, h] = size.split('x').map(Number);
 const { browser: b, page: p, logs, entry } = await launch(w, h);
@@ -24,7 +25,7 @@ await p.goto(entry + `?manual&shot&q=${q}&pr=1${real ? '&real' : ''}${extra}`);
 await p.waitForFunction(() => window.__heli?.atmo && window.__heli?.captainReady, null, { timeout: 300000 });
 if(process.env.SHOT_ZOOM){
   const amount=Number(process.env.SHOT_ZOOM);
-  if(!Number.isFinite(amount)||amount < -12 || amount>30)throw Error('SHOT_ZOOM の範囲は -12 から 30 です');
+  if(!Number.isFinite(amount)||amount < -12 || amount>MAX_ZOOM)throw Error('SHOT_ZOOM の範囲は -12 から '+MAX_ZOOM+' です');
   await p.evaluate(zoom=>{window.__heli.look.zoom=zoom;},amount);
 }
 // 撮影前に、口の形を追加した後も各表情が独立して動くことを確認する。
@@ -41,7 +42,7 @@ await p.evaluate(() => {
 });
 for (const t of times.split(',')) {
   const t0 = Date.now();
-  const info = await p.evaluate(async t => {
+  const info = await p.evaluate(async ({t,checkHDR}) => {
     const a = window.__heli, S = a.tiles;
     a.state = t === 'title' ? 'title' : 'fly';
     const T = t === 'title' ? a.preview : +t;
@@ -70,7 +71,21 @@ for (const t of times.split(',')) {
       a.water.renderReflection = reflect;
     }
     const frames = a.clouds ? 10 : 2;
-    for (let i = 0; i < frames; i++) a.render(T, 1 / 60);
+    for (let i = 1; i < frames; i++) a.render(T, 1 / 60);
+    // 非有限値は大気やブルームで広がってから黒くなるため、最初の描画直後に検出する。
+    const pass=a.composer.passes.find(x=>x.name==='RenderPass');
+    const original=pass.render;
+    let invalid=0;
+    if(checkHDR)pass.render=function(renderer,source,...rest){
+      original.call(this,renderer,source,...rest);
+      const {width,height}=source;
+      const pixels=new Uint16Array(width*height*4);
+      renderer.readRenderTargetPixels(source,0,0,width,height,pixels);
+      // 半精度浮動小数点の指数部が 0b11111 のときは ±Inf または NaN。
+      for(let i=0;i<pixels.length;i++)if(i%4!==3 && (pixels[i]&0x7c00)===0x7c00)invalid++;
+    };
+    try {a.render(T,1/60);} finally {pass.render=original;}
+    if(invalid)throw Error('描画結果に無効な色が含まれます '+invalid);
     // SwiftShader では雲の履歴フレームが描き終わるまで待ってから撮影する。
     const gl = a.renderer.getContext();
     const row = new Uint8Array(gl.drawingBufferWidth * 4);
@@ -97,7 +112,7 @@ for (const t of times.split(',')) {
       tris: a.renderer.info.render.triangles, alt: Math.round(a.heli.alt), pad: a.padH,
       peak, lost: a.renderer.getContext().isContextLost(),
     };
-  }, t);
+  }, {t,checkHDR:process.env.SHOT_HDR==='1'});
   if (process.env.SAVE_COVER && real && t==='title') {
     const image=await p.evaluate(()=>document.getElementById('view').toDataURL('image/webp',.84));
     writeFileSync(process.env.SAVE_COVER,Buffer.from(image.split(',')[1],'base64'));

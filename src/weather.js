@@ -25,7 +25,9 @@ export function weatherEffect(camera, uni, volumeClouds, compact=false) {
         ${compact?'':'c*=localShade(uv,depth);'}
         // 日向の白い外壁や屋根が一律に灰色にならないよう、日中の露出だけを補う。
         float day=uDay*(1.-uCloud);
-        c*=mix(vec3(1.),vec3(1.165,1.19,1.23),day);
+        // 晴天時の街並み。明るい屋根と窓の奥の陰で露出を分ける。
+        float luma=max(0.,gray/max(uInvE,.00001));
+        c*=mix(vec3(1.),vec3(1.28,1.34,1.40)*mix(.44,1.20,smoothstep(.008,.31,luma)),day);
       } else {
         vec4 p=uInverse*vec4(uv*2.-1.,.5,1.);
         vec3 ray=normalize(mat3(uWorld)*p.xyz);
