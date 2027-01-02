@@ -4,7 +4,7 @@ export default {
     name: 'minatobi',
     compatibilityDate: '2026-01-01',
     domains: ['minatobi.cat-and-mountain.com'],
-    workersDev: true,
+    workersDev: false,
     previewUrls: false,
   },
 };
